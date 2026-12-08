@@ -30,6 +30,7 @@ class ExpenseListScreenTest {
                 ExpenseListScreen(
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = {},
+                    onScanReceiptClick = {},
                 )
             }
         }
@@ -66,6 +67,7 @@ class ExpenseListScreenTest {
                 ExpenseListScreen(
                     uiState = ExpenseListUiState.Content(expenses),
                     onAddExpenseClick = {},
+                    onScanReceiptClick = {},
                 )
             }
         }
@@ -94,11 +96,48 @@ class ExpenseListScreenTest {
                 ExpenseListScreen(
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = { clickCount++ },
+                    onScanReceiptClick = {},
                 )
             }
         }
 
         composeTestRule.onNodeWithTag(SnapSpendTestTags.ADD_EXPENSE_FAB).performClick()
         assertEquals(1, clickCount)
+    }
+
+    @Test
+    fun tappingTopBarScanButton_invokesScanCallback() {
+        var scanClickCount = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Empty,
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = { scanClickCount++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.SCAN_RECEIPT_BUTTON).performClick()
+        assertEquals(1, scanClickCount)
+    }
+
+    @Test
+    fun tappingEmptyScanButton_invokesScanCallback() {
+        var scanClickCount = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Empty,
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = { scanClickCount++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EMPTY_SCAN_RECEIPT_BUTTON).performClick()
+        assertEquals(1, scanClickCount)
     }
 }

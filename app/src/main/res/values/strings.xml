@@ -15,4 +15,22 @@
     <string name="error_amount_invalid">Enter a valid amount</string>
     <string name="error_merchant_blank">Enter a merchant</string>
     <string name="error_save_expense">Could not save the expense. Try again.</string>
+    <string name="scan_receipt_button">Scan receipt</string>
+    <string name="scan_receipt_title">Scan receipt</string>
+    <string name="camera_permission_title">Camera permission needed</string>
+    <string name="camera_permission_body">SnapSpend needs camera access to capture a receipt photo.</string>
+    <string name="camera_permission_rationale">You can allow camera access in system settings if the prompt no longer appears.</string>
+    <string name="grant_camera_permission_button">Grant camera permission</string>
+    <string name="capture_receipt_button">Capture receipt</string>
+    <string name="capturing_receipt">Capturing photo…</string>
+    <string name="recognizing_text">Reading text…</string>
+    <string name="recognized_text_label">Recognized text</string>
+    <string name="use_recognized_text_button">Add expense with this text</string>
+    <string name="scan_again_button">Scan again</string>
+    <string name="error_camera_unavailable">Camera is unavailable on this device.</string>
+    <string name="error_capture_failed">Could not capture the photo. Try again.</string>
+    <string name="error_no_text_found">No text found in this photo. Try a clearer receipt photo.</string>
+    <string name="error_recognition_failed">Could not read text from this photo. Try again.</string>
+    <string name="parsed_merchant_format">Merchant: %1$s</string>
+    <string name="parsed_amount_format">Total: %1$s %2$s</string>
 </resources>

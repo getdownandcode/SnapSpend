@@ -43,9 +43,27 @@ import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 @Composable
 fun AddExpenseRoute(
     onNavigateBack: () -> Unit,
+    prefilledNote: String? = null,
+    prefilledMerchant: String? = null,
+    prefilledAmountMinor: Long? = null,
+    prefilledCurrencyCode: String? = null,
     viewModel: AddExpenseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        prefilledNote,
+        prefilledMerchant,
+        prefilledAmountMinor,
+        prefilledCurrencyCode,
+    ) {
+        viewModel.onPrefilledFromReceipt(
+            note = prefilledNote,
+            merchant = prefilledMerchant,
+            amountMinor = prefilledAmountMinor,
+            currencyCode = prefilledCurrencyCode,
+        )
+    }
 
     LaunchedEffect(uiState.navigateBack) {
         if (uiState.navigateBack) {

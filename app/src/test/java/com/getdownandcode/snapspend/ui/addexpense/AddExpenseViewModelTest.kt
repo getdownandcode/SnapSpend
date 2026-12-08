@@ -189,6 +189,86 @@ class AddExpenseViewModelTest {
         assertFalse(viewModel.uiState.value.isMerchantError)
     }
 
+    @Test
+    fun `prefill from receipt sets formatted amount merchant note and currency`() =
+        runTest(testDispatcher) {
+            viewModel.onPrefilledFromReceipt(
+                note = "  Blue Tokai\nTotal 1,250.50  ",
+                merchant = "  Blue Tokai  ",
+                amountMinor = 125050L,
+                currencyCode = " usd ",
+            )
+
+            val state = viewModel.uiState.value
+            assertEquals("1,250.50", state.amountInput)
+            assertEquals("Blue Tokai", state.merchantInput)
+            assertEquals("Blue Tokai\nTotal 1,250.50", state.noteInput)
+            assertEquals("USD", state.currencyCode)
+        }
+
+    @Test
+    fun `prefill from receipt does not overwrite non blank existing fields`() =
+        runTest(testDispatcher) {
+            viewModel.onAmountChange("500.00")
+            viewModel.onMerchantChange("Typed Merchant")
+            viewModel.onNoteChange("Typed note")
+
+            viewModel.onPrefilledFromReceipt(
+                note = "Scanned receipt text",
+                merchant = "Scanned Merchant",
+                amountMinor = 25000L,
+                currencyCode = "USD",
+            )
+
+            val state = viewModel.uiState.value
+            assertEquals("500.00", state.amountInput)
+            assertEquals("Typed Merchant", state.merchantInput)
+            assertEquals("Typed note", state.noteInput)
+            assertEquals("INR", state.currencyCode)
+        }
+
+    @Test
+    fun `prefill from receipt updates currency only when amount is prefilled`() =
+        runTest(testDispatcher) {
+            viewModel.onPrefilledFromReceipt(
+                note = "Receipt note",
+                merchant = "Cafe",
+                amountMinor = null,
+                currencyCode = "USD",
+            )
+
+            val state = viewModel.uiState.value
+            assertEquals("", state.amountInput)
+            assertEquals("Cafe", state.merchantInput)
+            assertEquals("Receipt note", state.noteInput)
+            assertEquals("INR", state.currencyCode)
+        }
+
+    @Test
+    fun `prefill from receipt is no-op while saving`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        fakeRepository.insertGate = gate
+        viewModel.onAmountChange("100")
+        viewModel.onMerchantChange("Cafe")
+        viewModel.onSaveClick()
+        testScheduler.runCurrent()
+
+        viewModel.onPrefilledFromReceipt(
+            note = "Scanned receipt text",
+            merchant = "Other",
+            amountMinor = 20000L,
+            currencyCode = "USD",
+        )
+
+        assertEquals("", viewModel.uiState.value.noteInput)
+        assertEquals("Cafe", viewModel.uiState.value.merchantInput)
+        assertEquals("100", viewModel.uiState.value.amountInput)
+        assertEquals("INR", viewModel.uiState.value.currencyCode)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+    }
+
     private class FakeExpenseRepository : ExpenseRepository {
         val savedExpenses = mutableListOf<NewExpense>()
         var shouldThrow: Boolean = false

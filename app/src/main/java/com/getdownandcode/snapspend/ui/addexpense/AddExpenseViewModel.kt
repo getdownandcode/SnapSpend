@@ -3,10 +3,13 @@ package com.getdownandcode.snapspend.ui.addexpense
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.getdownandcode.snapspend.domain.model.NewExpense
+import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.domain.money.MoneyParser
+import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +51,54 @@ class AddExpenseViewModel @Inject constructor(
             it.copy(
                 noteInput = value,
                 saveFailed = false,
+            )
+        }
+    }
+
+    fun onPrefilledFromReceipt(
+        note: String? = null,
+        merchant: String? = null,
+        amountMinor: Long? = null,
+        currencyCode: String? = null,
+    ) {
+        val trimmedNote = note?.trim().orEmpty()
+        val trimmedMerchant = merchant?.trim().orEmpty()
+        val normalizedCurrency = currencyCode
+            ?.trim()
+            ?.uppercase(Locale.ROOT)
+            ?.takeIf { resolveFractionDigits(it) != null }
+
+        _uiState.update { state ->
+            if (state.isSaving) return@update state
+
+            val nextNote = if (state.noteInput.isBlank() && trimmedNote.isNotEmpty()) {
+                trimmedNote
+            } else {
+                state.noteInput
+            }
+            val nextMerchant = if (state.merchantInput.isBlank() && trimmedMerchant.isNotEmpty()) {
+                trimmedMerchant
+            } else {
+                state.merchantInput
+            }
+            val prefillAmountMinor = amountMinor?.takeIf { it > 0L && state.amountInput.isBlank() }
+            val effectiveCurrency = normalizedCurrency ?: state.currencyCode
+            val nextAmount = if (prefillAmountMinor != null) {
+                MoneyFormatter.formatAmount(prefillAmountMinor, effectiveCurrency)
+            } else {
+                state.amountInput
+            }
+            val nextCurrency = if (prefillAmountMinor != null) {
+                effectiveCurrency
+            } else {
+                state.currencyCode
+            }
+
+            state.copy(
+                amountInput = nextAmount,
+                merchantInput = nextMerchant,
+                noteInput = nextNote,
+                currencyCode = nextCurrency,
             )
         }
     }
