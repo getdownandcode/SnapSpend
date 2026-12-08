@@ -1,12 +1,16 @@
 # SnapSpend
 
 SnapSpend is an Android app for capturing receipts and tracking expenses. The current release
-supports manual expense entry and a newest-first expense list, backed by local Room storage.
+supports manual expense entry, receipt photo capture with on-device OCR, and a newest-first
+expense list, backed by local Room storage.
 
 ## Features
 
 - [x] Manual expense entry with inline validation
 - [x] Exact amount parsing, including grouped input such as `1,234.50`
+- [x] Receipt capture with runtime camera permission handling
+- [x] On-device OCR (bundled ML Kit Latin) with editable review text
+- [x] Automatic merchant and total detection, prefilled into manual entry for confirmation
 - [x] Newest-first expense list with localized dates and formatted amounts
 - [x] Offline persistence with Room
 - [x] Light and dark Material 3 themes with edge-to-edge layout
@@ -20,6 +24,8 @@ supports manual expense entry and a newest-first expense list, backed by local R
 | Navigation | Navigation Compose              |
 | DI         | Hilt                            |
 | Storage    | Room                            |
+| Camera     | CameraX                         |
+| OCR        | ML Kit (bundled Latin model)    |
 | Async      | Coroutines and Flow             |
 | Build      | Gradle with a version catalog   |
 
@@ -30,8 +36,8 @@ Versions are pinned in `gradle/libs.versions.toml`.
 ```text
 app/src/main/java/com/getdownandcode/snapspend/
 ├── ui/       Compose screens, navigation, theme, ViewModels
-├── domain/   models, repository interfaces, use cases, money logic
-├── data/     Room entities, DAO, database, repository implementations
+├── domain/   models, repository interfaces, use cases, money and receipt parsing
+├── data/     Room storage, receipt image store and OCR implementations
 └── di/       Hilt modules
 ```
 
@@ -62,6 +68,23 @@ RoomExpenseRepository → ExpenseDao → SQLite
   ViewModels and navigation.
 - UI state is collected with `collectAsStateWithLifecycle()`.
 - All user-visible text lives in `app/src/main/res/values/strings.xml`.
+
+### Receipt capture flow
+
+```text
+Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
+             → ML Kit OCR (data layer) → review and edit recognized text
+             → parsed Merchant / Total preview → Add expense (fields prefilled)
+```
+
+- Camera permission is requested at runtime. Denying it shows an explanation with the option to
+  retry; manual entry remains available.
+- Receipt images are temporary working files and are deleted after use. Only expense data saved
+  through Add expense is stored in Room.
+- OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. The
+  pure-Kotlin parser in `domain/receipt/` detects the merchant and payable total from the
+  recognized text. The user reviews and edits the prefilled merchant, amount, and note before
+  saving.
 
 ### Money
 
@@ -108,8 +131,9 @@ Android Studio and run the `app` configuration on an API 26+ device or emulator.
 ./gradlew :app:connectedDebugAndroidTest   # requires a running device or emulator
 ```
 
-JVM tests cover amount parsing, formatting, and add-expense validation. Compose UI tests cover the
-empty list, populated list, form input, and validation states.
+JVM tests cover amount parsing and formatting, receipt text parsing, and add-expense/scan
+validation. Compose UI tests cover the empty and populated lists, form input, validation, and
+scan permission, capture, review, and parsed-preview states.
 
 ## Project layout
 

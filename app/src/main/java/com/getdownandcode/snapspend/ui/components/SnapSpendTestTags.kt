@@ -4,6 +4,8 @@ object SnapSpendTestTags {
     const val EXPENSE_LIST = "expense_list"
     const val EMPTY_STATE = "empty_state"
     const val ADD_EXPENSE_FAB = "add_expense_fab"
+    const val SCAN_RECEIPT_BUTTON = "scan_receipt_button"
+    const val EMPTY_SCAN_RECEIPT_BUTTON = "empty_scan_receipt_button"
 
     fun expenseItem(id: Long): String = "expense_item_$id"
 
@@ -12,4 +14,12 @@ object SnapSpendTestTags {
     const val NOTE_FIELD = "note_field"
     const val SAVE_EXPENSE_BUTTON = "save_expense_button"
     const val ADD_EXPENSE_ERROR = "add_expense_error"
+
+    const val GRANT_CAMERA_PERMISSION_BUTTON = "grant_camera_permission_button"
+    const val CAPTURE_RECEIPT_BUTTON = "capture_receipt_button"
+    const val RECOGNIZED_TEXT_FIELD = "recognized_text_field"
+    const val USE_RECOGNIZED_TEXT_BUTTON = "use_recognized_text_button"
+    const val SCAN_AGAIN_BUTTON = "scan_again_button"
+    const val RECEIPT_SCAN_ERROR = "receipt_scan_error"
+    const val RECEIPT_PARSED_PREVIEW = "receipt_parsed_preview"
 }

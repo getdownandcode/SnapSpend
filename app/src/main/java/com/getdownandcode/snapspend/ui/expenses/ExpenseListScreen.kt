@@ -18,8 +18,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,12 +50,14 @@ import java.time.format.FormatStyle
 @Composable
 fun ExpenseListRoute(
     onAddExpenseClick: () -> Unit,
+    onScanReceiptClick: () -> Unit,
     viewModel: ExpenseListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ExpenseListScreen(
         uiState = uiState,
         onAddExpenseClick = onAddExpenseClick,
+        onScanReceiptClick = onScanReceiptClick,
     )
 }
 
@@ -62,6 +66,7 @@ fun ExpenseListRoute(
 fun ExpenseListScreen(
     uiState: ExpenseListUiState,
     onAddExpenseClick: () -> Unit,
+    onScanReceiptClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -69,6 +74,14 @@ fun ExpenseListScreen(
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.app_name)) },
+                actions = {
+                    TextButton(
+                        onClick = onScanReceiptClick,
+                        modifier = Modifier.testTag(SnapSpendTestTags.SCAN_RECEIPT_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.scan_receipt_button))
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -119,6 +132,14 @@ fun ExpenseListScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        OutlinedButton(
+                            onClick = onScanReceiptClick,
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .testTag(SnapSpendTestTags.EMPTY_SCAN_RECEIPT_BUTTON),
+                        ) {
+                            Text(text = stringResource(R.string.scan_receipt_button))
+                        }
                     }
                 }
             }
@@ -233,6 +254,7 @@ private fun ExpenseListEmptyPreview() {
         ExpenseListScreen(
             uiState = ExpenseListUiState.Empty,
             onAddExpenseClick = {},
+            onScanReceiptClick = {},
         )
     }
 }
@@ -255,6 +277,7 @@ private fun ExpenseListContentPreview() {
                 ),
             ),
             onAddExpenseClick = {},
+            onScanReceiptClick = {},
         )
     }
 }
