@@ -1,8 +1,8 @@
 # SnapSpend
 
 SnapSpend is an Android app for capturing receipts and tracking expenses. The current release
-supports manual expense entry, receipt photo capture with on-device OCR, and a newest-first
-expense list, backed by local Room storage.
+supports manual expense entry, receipt capture with structured on-device OCR, a newest-first
+expense list, and formatted receipt details, backed by local Room storage.
 
 ## Features
 
@@ -11,6 +11,10 @@ expense list, backed by local Room storage.
 - [x] Receipt capture with runtime camera permission handling
 - [x] On-device OCR (bundled ML Kit Latin) with editable review text
 - [x] Automatic merchant and total detection, prefilled into manual entry for confirmation
+- [x] Structured receipt details: line items, subtotal/tax/tip, transaction and order numbers,
+      payment method, and date
+- [x] Tap an expense to view formatted receipt details, including the original recognized text
+- [x] Existing expenses preserved across database upgrades
 - [x] Newest-first expense list with localized dates and formatted amounts
 - [x] Offline persistence with Room
 - [x] Light and dark Material 3 themes with edge-to-edge layout
@@ -78,13 +82,18 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
 ```
 
 - Camera permission is requested at runtime. Denying it shows an explanation with the option to
-  retry; manual entry remains available.
+  retry; if permission is permanently denied, the button opens system app settings instead.
+  Manual entry remains available.
 - Receipt images are temporary working files and are deleted after use. Only expense data saved
   through Add expense is stored in Room.
-- OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. The
-  pure-Kotlin parser in `domain/receipt/` detects the merchant and payable total from the
-  recognized text. The user reviews and edits the prefilled merchant, amount, and note before
-  saving.
+- OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. Text
+  is reconstructed in reading order from ML Kit block geometry, and capture supports a framing
+  guide and flash toggle. The pure-Kotlin parser in `domain/receipt/` detects merchant, line
+  items (name, quantity, amount), subtotal, tax, tip, payable total, transaction/order numbers,
+  payment method, and date. The user reviews and edits the prefilled merchant, amount, and date
+  before saving; the note field stays available for their own note.
+- Structured receipt data is saved with the expense. Tapping an expense opens its formatted
+  details — items, summary, identifiers, and the original recognized text at the bottom.
 
 ### Money
 
@@ -104,7 +113,9 @@ formatting is used.
 The `expenses` table stores `amountMinor`, `currencyCode`, `merchant`, `note`,
 `occurredAtEpochMillis`, and `createdAtEpochMillis`. `occurredAtEpochMillis` is indexed, and
 queries return newest first. Room schemas are exported to `app/schemas/` and committed.
-Destructive migrations are disabled.
+Destructive migrations are disabled. Structured receipt fields live in separate `receipts` and
+`receipt_items` tables linked to each expense; upgrading from schema v1 adds the new tables
+without touching existing expense rows.
 
 ## Build and run
 
@@ -131,9 +142,11 @@ Android Studio and run the `app` configuration on an API 26+ device or emulator.
 ./gradlew :app:connectedDebugAndroidTest   # requires a running device or emulator
 ```
 
-JVM tests cover amount parsing and formatting, receipt text parsing, and add-expense/scan
-validation. Compose UI tests cover the empty and populated lists, form input, validation, and
-scan permission, capture, review, and parsed-preview states.
+JVM tests cover amount parsing and formatting, structured receipt parsing (merchant, items,
+tax/totals, identifiers, dates), and add-expense/scan/details validation. Compose UI tests cover
+the empty and populated lists, form input, validation, scan permission/capture/review states,
+and the expense details screen. An instrumented migration test verifies that upgrading the
+database from schema v1 to v2 preserves existing expenses.
 
 ## Project layout
 
