@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SnapSpend</string>
+    <string name="empty_expenses_title">No expenses yet</string>
+    <string name="empty_expenses_body">Tap + to add your first expense.</string>
+    <string name="expense_amount_format">%1$s %2$s</string>
+    <string name="add_expense_fab_cd">Add expense</string>
+    <string name="add_expense_title">Add expense</string>
+    <string name="navigate_back_cd">Navigate back</string>
+    <string name="amount_label">Amount</string>
+    <string name="merchant_label">Merchant</string>
+    <string name="note_label">Note (optional)</string>
+    <string name="save_expense_button">Save</string>
+    <string name="error_amount_blank">Enter an amount</string>
+    <string name="error_amount_invalid">Enter a valid amount</string>
+    <string name="error_merchant_blank">Enter a merchant</string>
+    <string name="error_save_expense">Could not save the expense. Try again.</string>
+</resources>
