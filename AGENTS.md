@@ -1,15 +1,19 @@
 # SnapSpend Engineering Rules
 
 SnapSpend is an Android receipt scanner and expense tracker. This file is binding for every
-agent that changes this repository. Read it together with the current scope document in `docs/`.
+agent that changes this repository. Read it together with the active scope document.
 
 ## Source of truth
 
-- Current scope: `docs/milestone-1.md`. Implement only what that document asks for.
+- Active scope: the local `docs/milestone-*.md` file. Scope documents are gitignored and never
+  pushed; keep them updated locally.
 - Do not invent product features, screens, dependencies, or versions.
 - If the spec is unclear or a tool/API is not available, stop and report the exact problem
   instead of guessing.
-- Never edit `README.md` unless the current scope document explicitly asks for it.
+- Keep `README.md` current for setup, architecture, schema, data flow, and features. Do not add
+  milestones, process history, or development journals to the README or `docs/`.
+- `docs/` is reserved for architecture, schema, and data-flow documentation. It is not a place
+  for planning or status notes.
 
 ## Fixed stack and versions
 
