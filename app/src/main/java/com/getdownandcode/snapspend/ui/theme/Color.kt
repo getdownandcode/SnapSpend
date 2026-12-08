@@ -1,0 +1,83 @@
+package com.getdownandcode.snapspend.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+val GreenTealPrimaryLight = Color(0xFF0F6B56)
+val GreenTealOnPrimaryLight = Color(0xFFFFFFFF)
+val GreenTealPrimaryContainerLight = Color(0xFFA2F2D8)
+val GreenTealOnPrimaryContainerLight = Color(0xFF002018)
+
+val GreenTealSecondaryLight = Color(0xFF4B635B)
+val GreenTealOnSecondaryLight = Color(0xFFFFFFFF)
+val GreenTealSecondaryContainerLight = Color(0xFFCDE8DD)
+val GreenTealOnSecondaryContainerLight = Color(0xFF072019)
+
+val GreenTealTertiaryLight = Color(0xFF426277)
+val GreenTealOnTertiaryLight = Color(0xFFFFFFFF)
+val GreenTealTertiaryContainerLight = Color(0xFFC7E7FF)
+val GreenTealOnTertiaryContainerLight = Color(0xFF001E2E)
+
+val ErrorLight = Color(0xFFBA1A1A)
+val OnErrorLight = Color(0xFFFFFFFF)
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
+
+val BackgroundLight = Color(0xFFF5FBF7)
+val OnBackgroundLight = Color(0xFF171D1B)
+val SurfaceLight = Color(0xFFF5FBF7)
+val OnSurfaceLight = Color(0xFF171D1B)
+val SurfaceVariantLight = Color(0xFFDBE5DF)
+val OnSurfaceVariantLight = Color(0xFF3F4945)
+val OutlineLight = Color(0xFF6F7975)
+val OutlineVariantLight = Color(0xFFBFC9C3)
+
+val SurfaceDimLight = Color(0xFFD5DBD7)
+val SurfaceBrightLight = Color(0xFFF5FBF7)
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFEFF5F1)
+val SurfaceContainerLight = Color(0xFFE9EFEB)
+val SurfaceContainerHighLight = Color(0xFFE3E9E5)
+val SurfaceContainerHighestLight = Color(0xFFDDE4DF)
+val InverseSurfaceLight = Color(0xFF2C322F)
+val InverseOnSurfaceLight = Color(0xFFEDF3EF)
+val InversePrimaryLight = Color(0xFF86D6BD)
+
+val GreenTealPrimaryDark = Color(0xFF86D6BD)
+val GreenTealOnPrimaryDark = Color(0xFF00382B)
+val GreenTealPrimaryContainerDark = Color(0xFF005140)
+val GreenTealOnPrimaryContainerDark = Color(0xFFA2F2D8)
+
+val GreenTealSecondaryDark = Color(0xFFB2CCC2)
+val GreenTealOnSecondaryDark = Color(0xFF1D352D)
+val GreenTealSecondaryContainerDark = Color(0xFF344B43)
+val GreenTealOnSecondaryContainerDark = Color(0xFFCDE8DD)
+
+val GreenTealTertiaryDark = Color(0xFFAACAEC)
+val GreenTealOnTertiaryDark = Color(0xFF103447)
+val GreenTealTertiaryContainerDark = Color(0xFF294A5E)
+val GreenTealOnTertiaryContainerDark = Color(0xFFC7E7FF)
+
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+val BackgroundDark = Color(0xFF0F1512)
+val OnBackgroundDark = Color(0xFFDEE4E0)
+val SurfaceDark = Color(0xFF0F1512)
+val OnSurfaceDark = Color(0xFFDEE4E0)
+val SurfaceVariantDark = Color(0xFF3F4945)
+val OnSurfaceVariantDark = Color(0xFFBFC9C3)
+val OutlineDark = Color(0xFF89938E)
+val OutlineVariantDark = Color(0xFF3F4945)
+
+val SurfaceDimDark = Color(0xFF0F1512)
+val SurfaceBrightDark = Color(0xFF353B37)
+val SurfaceContainerLowestDark = Color(0xFF0A0F0C)
+val SurfaceContainerLowDark = Color(0xFF171D1A)
+val SurfaceContainerDark = Color(0xFF1B211E)
+val SurfaceContainerHighDark = Color(0xFF252B28)
+val SurfaceContainerHighestDark = Color(0xFF303633)
+val InverseSurfaceDark = Color(0xFFDEE4E0)
+val InverseOnSurfaceDark = Color(0xFF2C322F)
+val InversePrimaryDark = Color(0xFF0F6B56)

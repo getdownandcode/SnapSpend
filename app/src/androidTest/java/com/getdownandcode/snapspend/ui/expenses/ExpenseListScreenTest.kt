@@ -1,0 +1,104 @@
+package com.getdownandcode.snapspend.ui.expenses
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.domain.model.Expense
+import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ExpenseListScreenTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun emptyState_displaysTitleAndSupportiveBody() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Empty,
+                    onAddExpenseClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EMPTY_STATE).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.empty_expenses_title)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.empty_expenses_body)).assertIsDisplayed()
+    }
+
+    @Test
+    fun populatedList_rendersMerchantNoteAndFormattedAmount() {
+        val expenses = listOf(
+            Expense(
+                id = 2L,
+                amountMinor = 123450L,
+                currencyCode = "INR",
+                merchant = "Blue Tokai",
+                note = "Morning coffee",
+                occurredAt = Instant.parse("2026-12-08T07:00:00Z"),
+            ),
+            Expense(
+                id = 1L,
+                amountMinor = 5000L,
+                currencyCode = "INR",
+                merchant = "Metro",
+                note = null,
+                occurredAt = Instant.parse("2026-12-07T10:00:00Z"),
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(expenses),
+                    onAddExpenseClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_LIST).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.expenseItem(2L)).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.expenseItem(1L)).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Blue Tokai").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Morning coffee").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.expense_amount_format, "INR", "1,234.50"),
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Metro").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.expense_amount_format, "INR", "50.00"),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingFab_invokesAddExpenseCallback() {
+        var clickCount = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Empty,
+                    onAddExpenseClick = { clickCount++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.ADD_EXPENSE_FAB).performClick()
+        assertEquals(1, clickCount)
+    }
+}
