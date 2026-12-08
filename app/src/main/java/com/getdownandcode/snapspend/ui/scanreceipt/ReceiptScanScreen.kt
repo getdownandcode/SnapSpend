@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -13,18 +16,23 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview as CameraPreview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,9 +43,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +68,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
@@ -67,7 +79,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ReceiptScanRoute(
     onNavigateBack: () -> Unit,
-    onUseText: (merchant: String?, totalAmountMinor: Long?, currencyCode: String, note: String) -> Unit,
+    onUseText: () -> Unit,
     viewModel: ReceiptScanViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -79,8 +91,16 @@ fun ReceiptScanRoute(
     val previewView = remember(context) { PreviewView(context) }
     val imageCapture = remember {
         ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .build()
+    }
+
+    LaunchedEffect(uiState.isFlashOn) {
+        imageCapture.flashMode = if (uiState.isFlashOn) {
+            ImageCapture.FLASH_MODE_ON
+        } else {
+            ImageCapture.FLASH_MODE_OFF
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -170,7 +190,20 @@ fun ReceiptScanRoute(
         uiState = uiState,
         onBackClick = onNavigateBack,
         onRequestPermissionClick = {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+            if (uiState.isPermanentlyDenied) {
+                val settingsIntent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null),
+                ).apply {
+                    if (activity == null) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(settingsIntent)
+            } else {
+                viewModel.onPermissionRequested()
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+            }
         },
         onCaptureClick = {
             if (!uiState.isCapturing && !uiState.isRecognizing) {
@@ -196,14 +229,11 @@ fun ReceiptScanRoute(
                 }
             }
         },
+        onFlashToggle = viewModel::onFlashToggle,
         onRecognizedTextChange = viewModel::onRecognizedTextChange,
         onContinueClick = {
-            onUseText(
-                uiState.parsedMerchant,
-                uiState.parsedTotalAmountMinor,
-                uiState.parsedCurrencyCode,
-                uiState.recognizedText,
-            )
+            viewModel.prepareContinue()
+            onUseText()
         },
         onScanAgainClick = viewModel::onScanAgain,
         cameraPreview = {
@@ -222,6 +252,7 @@ fun ReceiptScanScreen(
     onBackClick: () -> Unit,
     onRequestPermissionClick: () -> Unit,
     onCaptureClick: () -> Unit,
+    onFlashToggle: () -> Unit,
     onRecognizedTextChange: (String) -> Unit,
     onContinueClick: () -> Unit,
     onScanAgainClick: () -> Unit,
@@ -265,7 +296,7 @@ fun ReceiptScanScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    if (uiState.shouldShowPermissionRationale) {
+                    if (uiState.shouldShowPermissionRationale || uiState.isPermanentlyDenied) {
                         Text(
                             text = stringResource(R.string.camera_permission_rationale),
                             style = MaterialTheme.typography.bodySmall,
@@ -280,7 +311,15 @@ fun ReceiptScanScreen(
                             .padding(top = 8.dp)
                             .testTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON),
                     ) {
-                        Text(text = stringResource(R.string.grant_camera_permission_button))
+                        Text(
+                            text = stringResource(
+                                if (uiState.isPermanentlyDenied) {
+                                    R.string.open_app_settings_button
+                                } else {
+                                    R.string.grant_camera_permission_button
+                                },
+                            ),
+                        )
                     }
                 }
             }
@@ -366,6 +405,7 @@ fun ReceiptScanScreen(
             }
 
             uiState.capturedImagePath != null -> {
+                val parsed = uiState.parsedReceipt
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -375,7 +415,11 @@ fun ReceiptScanScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (uiState.parsedMerchant != null || uiState.parsedTotalAmountMinor != null) {
+                    if (parsed != null &&
+                        (parsed.merchant != null ||
+                            parsed.totalAmountMinor != null ||
+                            parsed.items.isNotEmpty())
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = MaterialTheme.shapes.medium,
@@ -387,7 +431,7 @@ fun ReceiptScanScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                uiState.parsedMerchant?.let { merchant ->
+                                parsed.merchant?.let { merchant ->
                                     Text(
                                         text = stringResource(
                                             R.string.parsed_merchant_format,
@@ -397,23 +441,30 @@ fun ReceiptScanScreen(
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                 }
-                                uiState.parsedTotalAmountMinor?.let { total ->
-                                    val formattedTotal = remember(
-                                        total,
-                                        uiState.parsedCurrencyCode,
-                                    ) {
+                                parsed.totalAmountMinor?.let { total ->
+                                    val formattedTotal = remember(total, parsed.currencyCode) {
                                         MoneyFormatter.formatAmount(
                                             minorUnits = total,
-                                            currencyCode = uiState.parsedCurrencyCode,
+                                            currencyCode = parsed.currencyCode,
                                         )
                                     }
                                     Text(
                                         text = stringResource(
                                             R.string.parsed_amount_format,
-                                            uiState.parsedCurrencyCode,
+                                            parsed.currencyCode,
                                             formattedTotal,
                                         ),
                                         style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                                if (parsed.items.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.parsed_items_format,
+                                            parsed.items.size,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                 }
@@ -459,15 +510,70 @@ fun ReceiptScanScreen(
                     Box(modifier = Modifier.fillMaxSize()) {
                         cameraPreview()
                     }
-                    Button(
-                        onClick = onCaptureClick,
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = 40.dp)
+                            .aspectRatio(3f / 4f)
+                            .border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(16.dp),
+                            ),
+                    )
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(16.dp)
-                            .testTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON),
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(text = stringResource(R.string.capture_receipt_button))
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.scan_hint),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = onCaptureClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON),
+                            ) {
+                                Text(text = stringResource(R.string.capture_receipt_button))
+                            }
+                            TextButton(
+                                onClick = onFlashToggle,
+                                colors = ButtonDefaults.textButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface.copy(
+                                        alpha = 0.85f,
+                                    ),
+                                ),
+                                modifier = Modifier.testTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (uiState.isFlashOn) {
+                                            R.string.flash_state_on
+                                        } else {
+                                            R.string.flash_state_off
+                                        },
+                                    ),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -493,6 +599,7 @@ private fun ReceiptScanPermissionPreview() {
             onBackClick = {},
             onRequestPermissionClick = {},
             onCaptureClick = {},
+            onFlashToggle = {},
             onRecognizedTextChange = {},
             onContinueClick = {},
             onScanAgainClick = {},
@@ -505,17 +612,37 @@ private fun ReceiptScanPermissionPreview() {
 @Composable
 private fun ReceiptScanReviewPreview() {
     SnapSpendTheme {
+        val raw = "Blue Tokai Coffee\nLatte 250.00\nTotal 250.00"
         ReceiptScanScreen(
             uiState = ReceiptScanUiState(
                 hasCameraPermission = true,
                 capturedImagePath = "/tmp/receipt.jpg",
-                recognizedText = "Blue Tokai Coffee\nLatte 250.00\nTotal 250.00",
-                parsedMerchant = "Blue Tokai Coffee",
-                parsedTotalAmountMinor = 25000L,
+                recognizedText = raw,
+                parsedReceipt = ReceiptDetails(
+                    merchant = "Blue Tokai Coffee",
+                    totalAmountMinor = 25000L,
+                    subtotalAmountMinor = null,
+                    taxAmountMinor = null,
+                    tipAmountMinor = null,
+                    transactionId = null,
+                    receiptNumber = null,
+                    paymentMethod = null,
+                    occurredAt = null,
+                    currencyCode = "INR",
+                    items = listOf(
+                        ReceiptLineItem(
+                            name = "Latte",
+                            quantity = null,
+                            amountMinor = 25000L,
+                        ),
+                    ),
+                    rawText = raw,
+                ),
             ),
             onBackClick = {},
             onRequestPermissionClick = {},
             onCaptureClick = {},
+            onFlashToggle = {},
             onRecognizedTextChange = {},
             onContinueClick = {},
             onScanAgainClick = {},

@@ -1,5 +1,7 @@
 package com.getdownandcode.snapspend.ui.scanreceipt
 
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.repository.ReceiptImageStore
 import com.getdownandcode.snapspend.domain.repository.ReceiptTextRecognizer
 import com.getdownandcode.snapspend.domain.usecase.ParseReceiptTextUseCase
@@ -15,6 +17,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -26,6 +29,7 @@ class ReceiptScanViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeRecognizer: FakeReceiptTextRecognizer
     private lateinit var fakeImageStore: FakeReceiptImageStore
+    private lateinit var fakeHolder: FakePendingReceiptHolder
     private lateinit var viewModel: ReceiptScanViewModel
 
     @Before
@@ -33,12 +37,14 @@ class ReceiptScanViewModelTest {
         Dispatchers.setMain(testDispatcher)
         fakeRecognizer = FakeReceiptTextRecognizer()
         fakeImageStore = FakeReceiptImageStore()
+        fakeHolder = FakePendingReceiptHolder()
         viewModel = ReceiptScanViewModel(
             recognizeReceiptUseCase = RecognizeReceiptUseCase(
                 receiptTextRecognizer = fakeRecognizer,
                 receiptImageStore = fakeImageStore,
             ),
             parseReceiptTextUseCase = ParseReceiptTextUseCase(),
+            pendingReceiptHolder = fakeHolder,
         )
     }
 
@@ -48,29 +54,28 @@ class ReceiptScanViewModelTest {
     }
 
     @Test
-    fun `blank ocr result sets no text found error and keeps text blank`() = runTest(testDispatcher) {
-        fakeRecognizer.resultText = "   \n  "
+    fun `blank ocr result sets no text found error and keeps parsed receipt null`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultText = "   \n  "
 
-        viewModel.onPhotoCaptured("/tmp/receipt-1.jpg")
-        advanceUntilIdle()
+            viewModel.onPhotoCaptured("/tmp/receipt-1.jpg")
+            advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(ReceiptScanError.NO_TEXT_FOUND, state.error)
-        assertEquals("", state.recognizedText)
-        assertNull(state.parsedMerchant)
-        assertNull(state.parsedTotalAmountMinor)
-        assertEquals("INR", state.parsedCurrencyCode)
-        assertFalse(state.isRecognizing)
-        assertFalse(state.isCapturing)
-        assertEquals("/tmp/receipt-1.jpg", state.capturedImagePath)
-    }
+            val state = viewModel.uiState.value
+            assertEquals(ReceiptScanError.NO_TEXT_FOUND, state.error)
+            assertEquals("", state.recognizedText)
+            assertNull(state.parsedReceipt)
+            assertFalse(state.isRecognizing)
+            assertFalse(state.isCapturing)
+            assertEquals("/tmp/receipt-1.jpg", state.capturedImagePath)
+        }
 
     @Test
-    fun `non blank ocr result sets recognized text clears error and finishes recognizing`() =
+    fun `non blank ocr result sets recognized text and parsed receipt details`() =
         runTest(testDispatcher) {
             val gate = CompletableDeferred<Unit>()
             fakeRecognizer.gate = gate
-            fakeRecognizer.resultText = "Blue Tokai\nTotal 250.00"
+            fakeRecognizer.resultText = "Blue Tokai\nLatte x2 200.00\nTotal 250.00"
 
             viewModel.onCaptureStarted("/tmp/receipt-2.jpg")
             assertTrue(viewModel.uiState.value.isCapturing)
@@ -85,10 +90,10 @@ class ReceiptScanViewModelTest {
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals("Blue Tokai\nTotal 250.00", state.recognizedText)
-            assertEquals("Blue Tokai", state.parsedMerchant)
-            assertEquals(25000L, state.parsedTotalAmountMinor)
-            assertEquals("INR", state.parsedCurrencyCode)
+            assertEquals("Blue Tokai\nLatte x2 200.00\nTotal 250.00", state.recognizedText)
+            assertEquals("Blue Tokai", state.parsedReceipt?.merchant)
+            assertEquals(25000L, state.parsedReceipt?.totalAmountMinor)
+            assertEquals(1, state.parsedReceipt?.items?.size)
             assertNull(state.error)
             assertFalse(state.isRecognizing)
             assertEquals("/tmp/receipt-2.jpg", state.capturedImagePath)
@@ -106,6 +111,7 @@ class ReceiptScanViewModelTest {
             assertEquals(ReceiptScanError.RECOGNITION_FAILED, state.error)
             assertFalse(state.isRecognizing)
             assertEquals("", state.recognizedText)
+            assertNull(state.parsedReceipt)
         }
 
     @Test
@@ -120,56 +126,56 @@ class ReceiptScanViewModelTest {
         }
 
     @Test
-    fun `onScanAgain deletes captured file clears text and error and retains permission`() =
+    fun `onScanAgain deletes captured file clears parsed state and holder and retains permission`() =
         runTest(testDispatcher) {
-            fakeRecognizer.resultText = "Fresh Mart\n450.00"
+            fakeRecognizer.resultText = "Fresh Mart\nApple 150.00\nTOTAL 450.00"
             viewModel.onPermissionChanged(granted = true, shouldShowRationale = false)
             viewModel.onCaptureStarted("/tmp/receipt-5.jpg")
             viewModel.onPhotoCaptured("/tmp/receipt-5.jpg")
             advanceUntilIdle()
+            viewModel.prepareContinue()
 
             viewModel.onScanAgain()
             advanceUntilIdle()
 
             assertEquals(listOf("/tmp/receipt-5.jpg"), fakeImageStore.deletedPaths)
+            assertNull(fakeHolder.current)
             val state = viewModel.uiState.value
             assertTrue(state.hasCameraPermission)
             assertFalse(state.shouldShowPermissionRationale)
             assertNull(state.capturedImagePath)
             assertEquals("", state.recognizedText)
-            assertNull(state.parsedMerchant)
-            assertNull(state.parsedTotalAmountMinor)
-            assertEquals("INR", state.parsedCurrencyCode)
+            assertNull(state.parsedReceipt)
             assertNull(state.error)
             assertFalse(state.isCapturing)
             assertFalse(state.isRecognizing)
         }
 
     @Test
-    fun `onDiscard deletes captured file clears text and error and retains permission`() =
+    fun `onDiscard deletes captured file clears parsed state and holder and retains permission`() =
         runTest(testDispatcher) {
-            fakeRecognizer.shouldThrow = true
+            fakeRecognizer.resultText = "Fresh Mart\nTOTAL 100.00"
             viewModel.onPermissionChanged(granted = true, shouldShowRationale = false)
             viewModel.onCaptureStarted("/tmp/receipt-6.jpg")
             viewModel.onPhotoCaptured("/tmp/receipt-6.jpg")
             advanceUntilIdle()
+            viewModel.prepareContinue()
 
             viewModel.onDiscard()
             advanceUntilIdle()
 
             assertEquals(listOf("/tmp/receipt-6.jpg"), fakeImageStore.deletedPaths)
+            assertNull(fakeHolder.current)
             val state = viewModel.uiState.value
             assertTrue(state.hasCameraPermission)
             assertNull(state.capturedImagePath)
             assertEquals("", state.recognizedText)
-            assertNull(state.parsedMerchant)
-            assertNull(state.parsedTotalAmountMinor)
-            assertEquals("INR", state.parsedCurrencyCode)
+            assertNull(state.parsedReceipt)
             assertNull(state.error)
         }
 
     @Test
-    fun `onRecognizedTextChange updates text and clears no text found only when non blank`() =
+    fun `onRecognizedTextChange re-parses text and clears no text found only when non blank`() =
         runTest(testDispatcher) {
             fakeRecognizer.resultText = ""
             viewModel.onPhotoCaptured("/tmp/receipt-7.jpg")
@@ -177,17 +183,61 @@ class ReceiptScanViewModelTest {
 
             viewModel.onRecognizedTextChange("   ")
             assertEquals("   ", viewModel.uiState.value.recognizedText)
-            assertNull(viewModel.uiState.value.parsedMerchant)
-            assertNull(viewModel.uiState.value.parsedTotalAmountMinor)
-            assertEquals("INR", viewModel.uiState.value.parsedCurrencyCode)
+            assertNull(viewModel.uiState.value.parsedReceipt)
             assertEquals(ReceiptScanError.NO_TEXT_FOUND, viewModel.uiState.value.error)
 
-            viewModel.onRecognizedTextChange("Coffee House\nTOTAL 120")
-            assertEquals("Coffee House\nTOTAL 120", viewModel.uiState.value.recognizedText)
-            assertEquals("Coffee House", viewModel.uiState.value.parsedMerchant)
-            assertEquals(12000L, viewModel.uiState.value.parsedTotalAmountMinor)
-            assertEquals("INR", viewModel.uiState.value.parsedCurrencyCode)
+            viewModel.onRecognizedTextChange("Coffee House\nEspresso 120.00\nTOTAL 120.00")
+            assertEquals(
+                "Coffee House\nEspresso 120.00\nTOTAL 120.00",
+                viewModel.uiState.value.recognizedText,
+            )
+            assertEquals("Coffee House", viewModel.uiState.value.parsedReceipt?.merchant)
+            assertEquals(12000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+            assertEquals(1, viewModel.uiState.value.parsedReceipt?.items?.size)
             assertNull(viewModel.uiState.value.error)
+        }
+
+    @Test
+    fun `prepareContinue stores parsed receipt with edited raw text in holder`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultText = "Old Name\nTOTAL 100.00"
+            viewModel.onPhotoCaptured("/tmp/receipt-8.jpg")
+            advanceUntilIdle()
+
+            val edited = "Edited Cafe\nTea 75.00\nTOTAL 75.00"
+            viewModel.onRecognizedTextChange(edited)
+            val prepared = viewModel.prepareContinue()
+
+            assertNotNull(prepared)
+            assertEquals("Edited Cafe", prepared?.merchant)
+            assertEquals(7500L, prepared?.totalAmountMinor)
+            assertEquals(edited, prepared?.rawText)
+            assertEquals(prepared, fakeHolder.current)
+        }
+
+    @Test
+    fun `onFlashToggle flips flash state`() = runTest(testDispatcher) {
+        assertFalse(viewModel.uiState.value.isFlashOn)
+
+        viewModel.onFlashToggle()
+        assertTrue(viewModel.uiState.value.isFlashOn)
+
+        viewModel.onFlashToggle()
+        assertFalse(viewModel.uiState.value.isFlashOn)
+    }
+
+    @Test
+    fun `requested denied with no rationale marks permanently denied and grant clears it`() =
+        runTest(testDispatcher) {
+            viewModel.onPermissionChanged(granted = false, shouldShowRationale = false)
+            assertFalse(viewModel.uiState.value.isPermanentlyDenied)
+
+            viewModel.onPermissionRequested()
+            viewModel.onPermissionChanged(granted = false, shouldShowRationale = false)
+            assertTrue(viewModel.uiState.value.isPermanentlyDenied)
+
+            viewModel.onPermissionChanged(granted = true, shouldShowRationale = false)
+            assertFalse(viewModel.uiState.value.isPermanentlyDenied)
         }
 
     @Test
@@ -208,6 +258,24 @@ class ReceiptScanViewModelTest {
 
         assertNull(path)
         assertEquals(ReceiptScanError.CAPTURE_FAILED, viewModel.uiState.value.error)
+    }
+
+    private class FakePendingReceiptHolder : PendingReceiptHolder {
+        var current: ReceiptDetails? = null
+
+        override fun set(receipt: ReceiptDetails?) {
+            current = receipt
+        }
+
+        override fun consume(): ReceiptDetails? {
+            val value = current
+            current = null
+            return value
+        }
+
+        override fun clear() {
+            current = null
+        }
     }
 
     private class FakeReceiptTextRecognizer : ReceiptTextRecognizer {

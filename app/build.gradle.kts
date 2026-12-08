@@ -57,6 +57,21 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// room-testing 2.8.5 bundles schema serializers generated against
+// kotlinx-serialization 1.8.1, while the app classpath aligns the transitive
+// core to 1.7.3. Align only the androidTest classpath so MigrationTest can run;
+// the app runtime classpath is unchanged.
+configurations.configureEach {
+    if (name.contains("androidTest", ignoreCase = true)) {
+        resolutionStrategy.force(
+            "org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1",
+            "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1",
+            "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1",
+            "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1",
+        )
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -97,6 +112,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.testing)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

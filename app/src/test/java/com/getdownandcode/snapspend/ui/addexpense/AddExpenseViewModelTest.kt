@@ -2,7 +2,10 @@ package com.getdownandcode.snapspend.ui.addexpense
 
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.NewExpense
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.repository.ExpenseRepository
+import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -28,13 +31,18 @@ class AddExpenseViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeRepository: FakeExpenseRepository
+    private lateinit var fakeHolder: FakePendingReceiptHolder
     private lateinit var viewModel: AddExpenseViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         fakeRepository = FakeExpenseRepository()
-        viewModel = AddExpenseViewModel(AddExpenseUseCase(fakeRepository))
+        fakeHolder = FakePendingReceiptHolder()
+        viewModel = AddExpenseViewModel(
+            addExpenseUseCase = AddExpenseUseCase(fakeRepository),
+            pendingReceiptHolder = fakeHolder,
+        )
     }
 
     @After
@@ -58,21 +66,26 @@ class AddExpenseViewModelTest {
     }
 
     @Test
-    fun `invalid and non-positive amounts set invalid amount error and do not save`() = runTest(testDispatcher) {
-        val invalidInputs = listOf("0", "0.00", "abc", "12.345", "-50", ".50")
-        viewModel.onMerchantChange("Cafe")
+    fun `invalid and non-positive amounts set invalid amount error and do not save`() =
+        runTest(testDispatcher) {
+            val invalidInputs = listOf("0", "0.00", "abc", "12.345", "-50", ".50")
+            viewModel.onMerchantChange("Cafe")
 
-        for (raw in invalidInputs) {
-            viewModel.onAmountChange(raw)
-            viewModel.onSaveClick()
-            advanceUntilIdle()
+            for (raw in invalidInputs) {
+                viewModel.onAmountChange(raw)
+                viewModel.onSaveClick()
+                advanceUntilIdle()
 
-            val state = viewModel.uiState.value
-            assertEquals("Expected INVALID for '$raw'", AmountValidationError.INVALID, state.amountError)
-            assertFalse(state.navigateBack)
+                val state = viewModel.uiState.value
+                assertEquals(
+                    "Expected INVALID for '$raw'",
+                    AmountValidationError.INVALID,
+                    state.amountError,
+                )
+                assertFalse(state.navigateBack)
+            }
+            assertTrue(fakeRepository.savedExpenses.isEmpty())
         }
-        assertTrue(fakeRepository.savedExpenses.isEmpty())
-    }
 
     @Test
     fun `blank merchant sets merchant error and does not save`() = runTest(testDispatcher) {
@@ -106,6 +119,7 @@ class AddExpenseViewModelTest {
         assertEquals("INR", saved.currencyCode)
         assertEquals("Blue Tokai Coffee", saved.merchant)
         assertEquals("Morning pour over", saved.note)
+        assertNull(saved.receipt)
         assertFalse(saved.occurredAt.isBefore(beforeSave))
         assertFalse(saved.occurredAt.isAfter(afterSave))
 
@@ -132,23 +146,24 @@ class AddExpenseViewModelTest {
     }
 
     @Test
-    fun `save failure emits error state keeps form values and does not navigate`() = runTest(testDispatcher) {
-        fakeRepository.shouldThrow = true
-        viewModel.onAmountChange("250.00")
-        viewModel.onMerchantChange("Metro")
-        viewModel.onNoteChange("Daily commute")
+    fun `save failure emits error state keeps form values and does not navigate`() =
+        runTest(testDispatcher) {
+            fakeRepository.shouldThrow = true
+            viewModel.onAmountChange("250.00")
+            viewModel.onMerchantChange("Metro")
+            viewModel.onNoteChange("Daily commute")
 
-        viewModel.onSaveClick()
-        advanceUntilIdle()
+            viewModel.onSaveClick()
+            advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertTrue(state.saveFailed)
-        assertFalse(state.isSaving)
-        assertFalse(state.navigateBack)
-        assertEquals("250.00", state.amountInput)
-        assertEquals("Metro", state.merchantInput)
-        assertEquals("Daily commute", state.noteInput)
-    }
+            val state = viewModel.uiState.value
+            assertTrue(state.saveFailed)
+            assertFalse(state.isSaving)
+            assertFalse(state.navigateBack)
+            assertEquals("250.00", state.amountInput)
+            assertEquals("Metro", state.merchantInput)
+            assertEquals("Daily commute", state.noteInput)
+        }
 
     @Test
     fun `duplicate save tap while saving only inserts once`() = runTest(testDispatcher) {
@@ -173,52 +188,50 @@ class AddExpenseViewModelTest {
     }
 
     @Test
-    fun `simultaneous blank fields set both validation errors and editing clears them`() = runTest(testDispatcher) {
-        viewModel.onSaveClick()
-        advanceUntilIdle()
+    fun `simultaneous blank fields set both validation errors and editing clears them`() =
+        runTest(testDispatcher) {
+            viewModel.onSaveClick()
+            advanceUntilIdle()
 
-        val invalidState = viewModel.uiState.value
-        assertEquals(AmountValidationError.BLANK, invalidState.amountError)
-        assertTrue(invalidState.isMerchantError)
+            val invalidState = viewModel.uiState.value
+            assertEquals(AmountValidationError.BLANK, invalidState.amountError)
+            assertTrue(invalidState.isMerchantError)
 
-        viewModel.onAmountChange("50")
-        assertNull(viewModel.uiState.value.amountError)
-        assertTrue(viewModel.uiState.value.isMerchantError)
+            viewModel.onAmountChange("50")
+            assertNull(viewModel.uiState.value.amountError)
+            assertTrue(viewModel.uiState.value.isMerchantError)
 
-        viewModel.onMerchantChange("Tea")
-        assertFalse(viewModel.uiState.value.isMerchantError)
-    }
+            viewModel.onMerchantChange("Tea")
+            assertFalse(viewModel.uiState.value.isMerchantError)
+        }
 
     @Test
-    fun `prefill from receipt sets formatted amount merchant note and currency`() =
+    fun `consumePendingReceipt prefills amount merchant currency and date without touching note`() =
         runTest(testDispatcher) {
-            viewModel.onPrefilledFromReceipt(
-                note = "  Blue Tokai\nTotal 1,250.50  ",
-                merchant = "  Blue Tokai  ",
-                amountMinor = 125050L,
-                currencyCode = " usd ",
-            )
+            val receiptDate = Instant.parse("2026-12-01T10:15:00Z")
+            val receipt = sampleReceipt(occurredAt = receiptDate)
+            fakeHolder.set(receipt)
+
+            viewModel.consumePendingReceipt()
 
             val state = viewModel.uiState.value
             assertEquals("1,250.50", state.amountInput)
             assertEquals("Blue Tokai", state.merchantInput)
-            assertEquals("Blue Tokai\nTotal 1,250.50", state.noteInput)
+            assertEquals("", state.noteInput)
             assertEquals("USD", state.currencyCode)
+            assertEquals(receiptDate, state.expenseDate)
+            assertNull(fakeHolder.current)
         }
 
     @Test
-    fun `prefill from receipt does not overwrite non blank existing fields`() =
+    fun `consumePendingReceipt does not overwrite non blank typed fields`() =
         runTest(testDispatcher) {
             viewModel.onAmountChange("500.00")
             viewModel.onMerchantChange("Typed Merchant")
             viewModel.onNoteChange("Typed note")
+            fakeHolder.set(sampleReceipt())
 
-            viewModel.onPrefilledFromReceipt(
-                note = "Scanned receipt text",
-                merchant = "Scanned Merchant",
-                amountMinor = 25000L,
-                currencyCode = "USD",
-            )
+            viewModel.consumePendingReceipt()
 
             val state = viewModel.uiState.value
             assertEquals("500.00", state.amountInput)
@@ -228,45 +241,72 @@ class AddExpenseViewModelTest {
         }
 
     @Test
-    fun `prefill from receipt updates currency only when amount is prefilled`() =
+    fun `consumePendingReceipt updates currency only when amount is prefilled`() =
         runTest(testDispatcher) {
-            viewModel.onPrefilledFromReceipt(
-                note = "Receipt note",
-                merchant = "Cafe",
-                amountMinor = null,
-                currencyCode = "USD",
-            )
+            fakeHolder.set(sampleReceipt(totalAmountMinor = null, currencyCode = "USD"))
+
+            viewModel.consumePendingReceipt()
 
             val state = viewModel.uiState.value
             assertEquals("", state.amountInput)
-            assertEquals("Cafe", state.merchantInput)
-            assertEquals("Receipt note", state.noteInput)
+            assertEquals("Blue Tokai", state.merchantInput)
+            assertEquals("", state.noteInput)
             assertEquals("INR", state.currencyCode)
         }
 
     @Test
-    fun `prefill from receipt is no-op while saving`() = runTest(testDispatcher) {
-        val gate = CompletableDeferred<Unit>()
-        fakeRepository.insertGate = gate
-        viewModel.onAmountChange("100")
-        viewModel.onMerchantChange("Cafe")
+    fun `save attaches consumed receipt and uses receipt occurredAt`() = runTest(testDispatcher) {
+        val receiptDate = Instant.parse("2026-11-20T14:30:00Z")
+        val receipt = sampleReceipt(occurredAt = receiptDate)
+        fakeHolder.set(receipt)
+
+        viewModel.consumePendingReceipt()
+        viewModel.onNoteChange("Team coffee")
         viewModel.onSaveClick()
-        testScheduler.runCurrent()
-
-        viewModel.onPrefilledFromReceipt(
-            note = "Scanned receipt text",
-            merchant = "Other",
-            amountMinor = 20000L,
-            currencyCode = "USD",
-        )
-
-        assertEquals("", viewModel.uiState.value.noteInput)
-        assertEquals("Cafe", viewModel.uiState.value.merchantInput)
-        assertEquals("100", viewModel.uiState.value.amountInput)
-        assertEquals("INR", viewModel.uiState.value.currencyCode)
-
-        gate.complete(Unit)
         advanceUntilIdle()
+
+        assertEquals(1, fakeRepository.savedExpenses.size)
+        val saved = fakeRepository.savedExpenses.single()
+        assertEquals(receipt, saved.receipt)
+        assertEquals(receiptDate, saved.occurredAt)
+        assertEquals("Team coffee", saved.note)
+    }
+
+    private fun sampleReceipt(
+        totalAmountMinor: Long? = 125050L,
+        currencyCode: String = " usd ",
+        occurredAt: Instant? = Instant.parse("2026-12-01T10:15:00Z"),
+    ): ReceiptDetails = ReceiptDetails(
+        merchant = "  Blue Tokai  ",
+        totalAmountMinor = totalAmountMinor,
+        subtotalAmountMinor = 110000L,
+        taxAmountMinor = 15050L,
+        tipAmountMinor = null,
+        transactionId = "TXN-100",
+        receiptNumber = "ORD-200",
+        paymentMethod = "Visa",
+        occurredAt = occurredAt,
+        currencyCode = currencyCode,
+        items = listOf(ReceiptLineItem(name = "Pour Over", quantity = 2, amountMinor = 110000L)),
+        rawText = "Blue Tokai\nPour Over x2 1100.00\nTotal 1250.50",
+    )
+
+    private class FakePendingReceiptHolder : PendingReceiptHolder {
+        var current: ReceiptDetails? = null
+
+        override fun set(receipt: ReceiptDetails?) {
+            current = receipt
+        }
+
+        override fun consume(): ReceiptDetails? {
+            val value = current
+            current = null
+            return value
+        }
+
+        override fun clear() {
+            current = null
+        }
     }
 
     private class FakeExpenseRepository : ExpenseRepository {
@@ -275,6 +315,8 @@ class AddExpenseViewModelTest {
         var insertGate: CompletableDeferred<Unit>? = null
 
         override fun observeExpenses(): Flow<List<Expense>> = MutableStateFlow(emptyList())
+
+        override fun observeExpense(id: Long): Flow<Expense?> = MutableStateFlow(null)
 
         override suspend fun addExpense(expense: NewExpense): Long {
             insertGate?.await()

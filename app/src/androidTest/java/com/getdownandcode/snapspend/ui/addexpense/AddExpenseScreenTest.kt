@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -154,5 +155,32 @@ class AddExpenseScreenTest {
             .assertIsNotEnabled()
             .performClick()
         assertEquals(0, saveClicks)
+    }
+
+    @Test
+    fun expenseDatePresent_displaysReadOnlyDateRow() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                AddExpenseScreen(
+                    uiState = AddExpenseUiState(
+                        amountInput = "120.00",
+                        merchantInput = "Blue Tokai",
+                        expenseDate = Instant.parse("2026-12-08T10:00:00Z"),
+                    ),
+                    onBackClick = {},
+                    onAmountChange = {},
+                    onMerchantChange = {},
+                    onNoteChange = {},
+                    onSaveClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_DATE_TEXT)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.date_label))
+            .assertIsDisplayed()
     }
 }

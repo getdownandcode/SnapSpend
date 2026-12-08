@@ -1,8 +1,13 @@
 package com.getdownandcode.snapspend.data.repository
 
 import com.getdownandcode.snapspend.data.local.ExpenseEntity
+import com.getdownandcode.snapspend.data.local.ExpenseWithReceipt
+import com.getdownandcode.snapspend.data.local.ReceiptEntity
+import com.getdownandcode.snapspend.data.local.ReceiptItemEntity
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.NewExpense
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import java.time.Instant
 import java.util.Currency
 import java.util.Locale
@@ -31,6 +36,35 @@ fun ExpenseEntity.toDomain(): Expense = Expense(
     occurredAt = Instant.ofEpochMilli(occurredAtEpochMillis),
 )
 
+fun ExpenseWithReceipt.toDomain(): Expense {
+    val domainReceipt = receipt?.let { receiptWithItems ->
+        val receiptEntity = receiptWithItems.receipt
+        ReceiptDetails(
+            merchant = expense.merchant,
+            totalAmountMinor = receiptEntity.totalAmountMinor,
+            subtotalAmountMinor = receiptEntity.subtotalAmountMinor,
+            taxAmountMinor = receiptEntity.taxAmountMinor,
+            tipAmountMinor = receiptEntity.tipAmountMinor,
+            transactionId = receiptEntity.transactionId,
+            receiptNumber = receiptEntity.receiptNumber,
+            paymentMethod = receiptEntity.paymentMethod,
+            occurredAt = Instant.ofEpochMilli(expense.occurredAtEpochMillis),
+            currencyCode = sanitizeCurrencyCode(receiptEntity.currencyCode),
+            items = receiptWithItems.items
+                .sortedBy { it.position }
+                .map { item ->
+                    ReceiptLineItem(
+                        name = item.name,
+                        quantity = item.quantity,
+                        amountMinor = item.amountMinor,
+                    )
+                },
+            rawText = receiptEntity.rawText,
+        )
+    }
+    return expense.toDomain().copy(receipt = domainReceipt)
+}
+
 fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = ExpenseEntity(
     amountMinor = amountMinor,
     currencyCode = sanitizeCurrencyCode(currencyCode),
@@ -39,3 +73,27 @@ fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = ExpenseEnti
     occurredAtEpochMillis = occurredAt.toEpochMilli(),
     createdAtEpochMillis = createdAtEpochMillis,
 )
+
+fun ReceiptDetails.toEntity(expenseId: Long = 0L): ReceiptEntity = ReceiptEntity(
+    expenseId = expenseId,
+    totalAmountMinor = totalAmountMinor,
+    subtotalAmountMinor = subtotalAmountMinor,
+    taxAmountMinor = taxAmountMinor,
+    tipAmountMinor = tipAmountMinor,
+    transactionId = transactionId,
+    receiptNumber = receiptNumber,
+    paymentMethod = paymentMethod,
+    rawText = rawText,
+    currencyCode = sanitizeCurrencyCode(currencyCode),
+)
+
+fun ReceiptDetails.toItemEntities(expenseId: Long = 0L): List<ReceiptItemEntity> =
+    items.mapIndexed { index, item ->
+        ReceiptItemEntity(
+            expenseId = expenseId,
+            name = item.name,
+            quantity = item.quantity,
+            amountMinor = item.amountMinor,
+            position = index,
+        )
+    }

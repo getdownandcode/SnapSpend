@@ -1,8 +1,8 @@
 package com.getdownandcode.snapspend
 
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -11,12 +11,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.getdownandcode.snapspend.ui.addexpense.AddExpenseRoute
+import com.getdownandcode.snapspend.ui.expensedetails.ExpenseDetailsRoute
 import com.getdownandcode.snapspend.ui.expenses.ExpenseListRoute
 import com.getdownandcode.snapspend.ui.navigation.SnapSpendDestinations
 import com.getdownandcode.snapspend.ui.scanreceipt.ReceiptScanRoute
-
-private const val MAX_PREFILLED_NOTE_LENGTH = 500
-private const val MAX_PREFILLED_MERCHANT_LENGTH = 60
 
 @Composable
 fun SnapSpendApp(
@@ -42,6 +40,11 @@ fun SnapSpendApp(
                         launchSingleTop = true
                     }
                 },
+                onExpenseClick = { expenseId ->
+                    navController.navigate(SnapSpendDestinations.expenseDetailsRoute(expenseId)) {
+                        launchSingleTop = true
+                    }
+                },
             )
         }
         composable(route = SnapSpendDestinations.SCAN_RECEIPT_ROUTE) {
@@ -52,52 +55,14 @@ fun SnapSpendApp(
                         inclusive = false,
                     )
                 },
-                onUseText = { merchant, totalAmountMinor, currencyCode, note ->
-                    val truncatedNote = note.take(MAX_PREFILLED_NOTE_LENGTH)
-                    val truncatedMerchant = merchant?.take(MAX_PREFILLED_MERCHANT_LENGTH)
-                    navController.navigate(
-                        SnapSpendDestinations.addExpenseRoute(
-                            note = truncatedNote,
-                            merchant = truncatedMerchant,
-                            totalAmountMinor = totalAmountMinor,
-                            currencyCode = currencyCode,
-                        ),
-                    ) {
+                onUseText = {
+                    navController.navigate(SnapSpendDestinations.ADD_EXPENSE_ROUTE) {
                         launchSingleTop = true
                     }
                 },
             )
         }
-        composable(
-            route = SnapSpendDestinations.ADD_EXPENSE_ROUTE_PATTERN,
-            arguments = listOf(
-                navArgument(SnapSpendDestinations.NOTE_ARG) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(SnapSpendDestinations.MERCHANT_ARG) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument(SnapSpendDestinations.AMOUNT_ARG) {
-                    type = NavType.LongType
-                    defaultValue = -1L
-                },
-                navArgument(SnapSpendDestinations.CURRENCY_ARG) {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-            ),
-        ) { backStackEntry ->
-            val args = backStackEntry.arguments
-            val prefilledNote = args?.getString(SnapSpendDestinations.NOTE_ARG)
-            val prefilledMerchant = args?.getString(SnapSpendDestinations.MERCHANT_ARG)
-            val prefilledAmountMinor = args?.getLong(SnapSpendDestinations.AMOUNT_ARG, -1L)
-                ?.takeIf { it >= 0L }
-            val prefilledCurrencyCode = args?.getString(SnapSpendDestinations.CURRENCY_ARG)
+        composable(route = SnapSpendDestinations.ADD_EXPENSE_ROUTE) {
             AddExpenseRoute(
                 onNavigateBack = {
                     navController.popBackStack(
@@ -105,10 +70,20 @@ fun SnapSpendApp(
                         inclusive = false,
                     )
                 },
-                prefilledNote = prefilledNote,
-                prefilledMerchant = prefilledMerchant,
-                prefilledAmountMinor = prefilledAmountMinor,
-                prefilledCurrencyCode = prefilledCurrencyCode,
+            )
+        }
+        composable(
+            route = SnapSpendDestinations.EXPENSE_DETAILS_ROUTE,
+            arguments = listOf(
+                navArgument(SnapSpendDestinations.EXPENSE_ID_ARG) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            ExpenseDetailsRoute(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
             )
         }
     }

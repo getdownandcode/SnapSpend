@@ -2,6 +2,7 @@ package com.getdownandcode.snapspend.ui.addexpense
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -26,7 +27,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -39,30 +43,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun AddExpenseRoute(
     onNavigateBack: () -> Unit,
-    prefilledNote: String? = null,
-    prefilledMerchant: String? = null,
-    prefilledAmountMinor: Long? = null,
-    prefilledCurrencyCode: String? = null,
     viewModel: AddExpenseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(
-        prefilledNote,
-        prefilledMerchant,
-        prefilledAmountMinor,
-        prefilledCurrencyCode,
-    ) {
-        viewModel.onPrefilledFromReceipt(
-            note = prefilledNote,
-            merchant = prefilledMerchant,
-            amountMinor = prefilledAmountMinor,
-            currencyCode = prefilledCurrencyCode,
-        )
+    LaunchedEffect(Unit) {
+        viewModel.consumePendingReceipt()
     }
 
     LaunchedEffect(uiState.navigateBack) {
@@ -180,6 +173,34 @@ fun AddExpenseScreen(
                     .fillMaxWidth()
                     .testTag(SnapSpendTestTags.NOTE_FIELD),
             )
+
+            uiState.expenseDate?.let { expenseDate ->
+                val locale = LocalLocale.current.platformLocale
+                val zoneId = ZoneId.systemDefault()
+                val formattedDate = remember(expenseDate, locale, zoneId) {
+                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                        .withLocale(locale)
+                        .withZone(zoneId)
+                        .format(expenseDate)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(SnapSpendTestTags.EXPENSE_DATE_TEXT),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.date_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
 
             if (uiState.saveFailed) {
                 Surface(

@@ -1,5 +1,6 @@
 package com.getdownandcode.snapspend.ui.expenses
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
@@ -51,6 +53,7 @@ import java.time.format.FormatStyle
 fun ExpenseListRoute(
     onAddExpenseClick: () -> Unit,
     onScanReceiptClick: () -> Unit,
+    onExpenseClick: (Long) -> Unit,
     viewModel: ExpenseListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -58,6 +61,7 @@ fun ExpenseListRoute(
         uiState = uiState,
         onAddExpenseClick = onAddExpenseClick,
         onScanReceiptClick = onScanReceiptClick,
+        onExpenseClick = onExpenseClick,
     )
 }
 
@@ -67,6 +71,7 @@ fun ExpenseListScreen(
     uiState: ExpenseListUiState,
     onAddExpenseClick: () -> Unit,
     onScanReceiptClick: () -> Unit,
+    onExpenseClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -173,6 +178,7 @@ fun ExpenseListScreen(
                         ExpenseRow(
                             expense = expense,
                             dateFormatter = dateFormatter,
+                            onClick = { onExpenseClick(expense.id) },
                         )
                     }
                 }
@@ -185,6 +191,7 @@ fun ExpenseListScreen(
 private fun ExpenseRow(
     expense: Expense,
     dateFormatter: DateTimeFormatter,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val formattedAmount = remember(expense.amountMinor, expense.currencyCode) {
@@ -200,6 +207,7 @@ private fun ExpenseRow(
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .testTag(SnapSpendTestTags.expenseItem(expense.id)),
     ) {
         Row(
@@ -207,7 +215,7 @@ private fun ExpenseRow(
                 .fillMaxWidth()
                 .padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -243,6 +251,11 @@ private fun ExpenseRow(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -255,6 +268,7 @@ private fun ExpenseListEmptyPreview() {
             uiState = ExpenseListUiState.Empty,
             onAddExpenseClick = {},
             onScanReceiptClick = {},
+            onExpenseClick = {},
         )
     }
 }
@@ -278,6 +292,7 @@ private fun ExpenseListContentPreview() {
             ),
             onAddExpenseClick = {},
             onScanReceiptClick = {},
+            onExpenseClick = {},
         )
     }
 }

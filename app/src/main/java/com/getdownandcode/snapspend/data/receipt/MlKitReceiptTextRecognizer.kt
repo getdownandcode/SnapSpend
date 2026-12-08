@@ -1,10 +1,12 @@
 package com.getdownandcode.snapspend.data.receipt
 
 import android.content.Context
+import android.graphics.Rect
 import android.net.Uri
 import com.getdownandcode.snapspend.domain.repository.ReceiptTextRecognizer
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -26,7 +28,7 @@ class MlKitReceiptTextRecognizer @Inject constructor(
         val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val visionText = client.process(image).awaitResult()
-            visionText.text
+            reconstructReceiptText(visionText)
         } finally {
             client.close()
         }
@@ -49,4 +51,27 @@ class MlKitReceiptTextRecognizer @Inject constructor(
                 continuation.cancel()
             }
         }
+}
+
+internal fun reconstructReceiptText(visionText: Text): String {
+    val blocks = visionText.textBlocks
+    if (blocks.isEmpty()) return visionText.text
+
+    val allBoxesPresent = blocks.all { block ->
+        block.boundingBox != null && block.lines.all { line -> line.boundingBox != null }
+    }
+    if (!allBoxesPresent) {
+        return visionText.text
+    }
+
+    val boxComparator = compareBy<Rect>({ it.top }, { it.left })
+    val reconstructed = blocks
+        .sortedWith { a, b -> boxComparator.compare(a.boundingBox, b.boundingBox) }
+        .joinToString(separator = "\n") { block ->
+            block.lines
+                .sortedWith { a, b -> boxComparator.compare(a.boundingBox, b.boundingBox) }
+                .joinToString(separator = "\n") { it.text }
+        }
+        .trim()
+    return reconstructed.ifBlank { visionText.text }
 }

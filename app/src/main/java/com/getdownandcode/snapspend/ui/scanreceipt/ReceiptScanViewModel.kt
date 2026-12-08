@@ -2,6 +2,8 @@ package com.getdownandcode.snapspend.ui.scanreceipt
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.ParseReceiptTextUseCase
 import com.getdownandcode.snapspend.domain.usecase.RecognizeReceiptUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,16 +24,26 @@ import kotlinx.coroutines.withContext
 class ReceiptScanViewModel @Inject constructor(
     private val recognizeReceiptUseCase: RecognizeReceiptUseCase,
     private val parseReceiptTextUseCase: ParseReceiptTextUseCase,
+    private val pendingReceiptHolder: PendingReceiptHolder,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ReceiptScanUiState())
     val uiState: StateFlow<ReceiptScanUiState> = _uiState.asStateFlow()
+
+    fun onPermissionRequested() {
+        _uiState.update { it.copy(hasRequestedCameraPermission = true) }
+    }
 
     fun onPermissionChanged(granted: Boolean, shouldShowRationale: Boolean) {
         _uiState.update { state ->
             state.copy(
                 hasCameraPermission = granted,
                 shouldShowPermissionRationale = shouldShowRationale,
+                hasRequestedCameraPermission = if (granted) {
+                    false
+                } else {
+                    state.hasRequestedCameraPermission
+                },
                 error = if (granted && state.error == ReceiptScanError.CAMERA_UNAVAILABLE) {
                     null
                 } else {
@@ -39,6 +51,10 @@ class ReceiptScanViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    fun onFlashToggle() {
+        _uiState.update { it.copy(isFlashOn = !it.isFlashOn) }
     }
 
     suspend fun newCapturePath(): String? {
@@ -74,9 +90,7 @@ class ReceiptScanViewModel @Inject constructor(
                 isRecognizing = true,
                 capturedImagePath = imagePath,
                 recognizedText = "",
-                parsedMerchant = null,
-                parsedTotalAmountMinor = null,
-                parsedCurrencyCode = ReceiptScanUiState.DEFAULT_CURRENCY_CODE,
+                parsedReceipt = null,
                 error = null,
             )
         }
@@ -87,9 +101,7 @@ class ReceiptScanViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             recognizedText = "",
-                            parsedMerchant = null,
-                            parsedTotalAmountMinor = null,
-                            parsedCurrencyCode = ReceiptScanUiState.DEFAULT_CURRENCY_CODE,
+                            parsedReceipt = null,
                             error = ReceiptScanError.NO_TEXT_FOUND,
                         )
                     }
@@ -98,9 +110,7 @@ class ReceiptScanViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             recognizedText = text,
-                            parsedMerchant = parsed.merchant,
-                            parsedTotalAmountMinor = parsed.totalAmountMinor,
-                            parsedCurrencyCode = parsed.currencyCode,
+                            parsedReceipt = parsed,
                             error = null,
                         )
                     }
@@ -143,10 +153,7 @@ class ReceiptScanViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(
                 recognizedText = text,
-                parsedMerchant = parsed?.merchant,
-                parsedTotalAmountMinor = parsed?.totalAmountMinor,
-                parsedCurrencyCode = parsed?.currencyCode
-                    ?: ReceiptScanUiState.DEFAULT_CURRENCY_CODE,
+                parsedReceipt = parsed,
                 error = if (state.error == ReceiptScanError.NO_TEXT_FOUND && text.isNotBlank()) {
                     null
                 } else {
@@ -154,6 +161,14 @@ class ReceiptScanViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    fun prepareContinue(): ReceiptDetails? {
+        val state = _uiState.value
+        val receipt = state.parsedReceipt
+            ?: state.recognizedText.takeIf { it.isNotBlank() }?.let { parseReceiptTextUseCase(it) }
+        pendingReceiptHolder.set(receipt)
+        return receipt
     }
 
     fun onScanAgain() {
@@ -166,15 +181,14 @@ class ReceiptScanViewModel @Inject constructor(
 
     private fun resetCaptureState() {
         val pathToDiscard = _uiState.value.capturedImagePath
+        pendingReceiptHolder.clear()
         _uiState.update {
             it.copy(
                 isCapturing = false,
                 isRecognizing = false,
                 capturedImagePath = null,
                 recognizedText = "",
-                parsedMerchant = null,
-                parsedTotalAmountMinor = null,
-                parsedCurrencyCode = ReceiptScanUiState.DEFAULT_CURRENCY_CODE,
+                parsedReceipt = null,
                 error = null,
             )
         }
@@ -192,6 +206,7 @@ class ReceiptScanViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        pendingReceiptHolder.clear()
         val remainingPath = _uiState.value.capturedImagePath
         if (remainingPath != null) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

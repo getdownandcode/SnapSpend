@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import org.junit.Assert.assertEquals
@@ -44,6 +46,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = { grantClicks++ },
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -61,6 +64,7 @@ class ReceiptScanScreenTest {
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON)
             .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.grant_camera_permission_button))
             .performClick()
 
         assertEquals(1, grantClicks)
@@ -78,6 +82,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -94,16 +99,21 @@ class ReceiptScanScreenTest {
     }
 
     @Test
-    fun readyState_showsEnabledCaptureButtonAndInvokesCallback() {
-        var captureClicks = 0
+    fun permanentlyDenied_showsOpenAppSettingsButtonAndInvokesCallback() {
+        var settingsClicks = 0
 
         composeTestRule.setContent {
             SnapSpendTheme {
                 ReceiptScanScreen(
-                    uiState = ReceiptScanUiState(hasCameraPermission = true),
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = false,
+                        shouldShowPermissionRationale = false,
+                        hasRequestedCameraPermission = true,
+                    ),
                     onBackClick = {},
-                    onRequestPermissionClick = {},
-                    onCaptureClick = { captureClicks++ },
+                    onRequestPermissionClick = { settingsClicks++ },
+                    onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -112,11 +122,61 @@ class ReceiptScanScreenTest {
             }
         }
 
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.camera_permission_rationale))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON)
+            .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.open_app_settings_button))
+            .performClick()
+
+        assertEquals(1, settingsClicks)
+    }
+
+    @Test
+    fun readyState_showsEnabledCaptureButtonAndFlashToggleAndInvokesCallbacks() {
+        var captureClicks = 0
+        var flashToggles = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                var isFlashOn by remember { mutableStateOf(false) }
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = true,
+                        isFlashOn = isFlashOn,
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = { captureClicks++ },
+                    onFlashToggle = {
+                        flashToggles++
+                        isFlashOn = !isFlashOn
+                    },
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.scan_hint))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON)
+            .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.flash_state_off))
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON)
+            .assertTextContains(activity.getString(R.string.flash_state_on))
+
         composeTestRule.onNodeWithTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON)
             .assertIsDisplayed()
             .assertIsEnabled()
             .performClick()
 
+        assertEquals(1, flashToggles)
         assertEquals(1, captureClicks)
     }
 
@@ -132,6 +192,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -159,6 +220,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -189,6 +251,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
@@ -220,6 +283,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
@@ -240,21 +304,37 @@ class ReceiptScanScreenTest {
     }
 
     @Test
-    fun reviewStateWithParsedValues_showsMerchantAndTotalPreview() {
+    fun reviewStateWithParsedReceipt_showsMerchantTotalAndItemsPreview() {
+        val raw = "Fresh Mart\nApple 500.00\nBread 734.50\nTotal 1,234.50"
         composeTestRule.setContent {
             SnapSpendTheme {
                 ReceiptScanScreen(
                     uiState = ReceiptScanUiState(
                         hasCameraPermission = true,
                         capturedImagePath = "/tmp/receipt.jpg",
-                        recognizedText = "Fresh Mart\nTotal 1,234.50",
-                        parsedMerchant = "Fresh Mart",
-                        parsedTotalAmountMinor = 123450L,
-                        parsedCurrencyCode = "INR",
+                        recognizedText = raw,
+                        parsedReceipt = ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            totalAmountMinor = 123450L,
+                            subtotalAmountMinor = null,
+                            taxAmountMinor = null,
+                            tipAmountMinor = null,
+                            transactionId = null,
+                            receiptNumber = null,
+                            paymentMethod = null,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = listOf(
+                                ReceiptLineItem("Apple", null, 50000L),
+                                ReceiptLineItem("Bread", null, 73450L),
+                            ),
+                            rawText = raw,
+                        ),
                     ),
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -272,6 +352,9 @@ class ReceiptScanScreenTest {
         composeTestRule.onNodeWithText(
             activity.getString(R.string.parsed_amount_format, "INR", "1,234.50"),
         ).assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.parsed_items_format, 2),
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -283,12 +366,25 @@ class ReceiptScanScreenTest {
                         hasCameraPermission = true,
                         capturedImagePath = "/tmp/receipt.jpg",
                         recognizedText = "12345",
-                        parsedMerchant = null,
-                        parsedTotalAmountMinor = null,
+                        parsedReceipt = ReceiptDetails(
+                            merchant = null,
+                            totalAmountMinor = null,
+                            subtotalAmountMinor = null,
+                            taxAmountMinor = null,
+                            tipAmountMinor = null,
+                            transactionId = null,
+                            receiptNumber = null,
+                            paymentMethod = null,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = emptyList(),
+                            rawText = "12345",
+                        ),
                     ),
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -321,6 +417,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = { updated ->
                         latestText = updated
                         state = state.copy(recognizedText = updated)
@@ -355,6 +452,7 @@ class ReceiptScanScreenTest {
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
+                    onFlashToggle = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = { scanAgainClicks++ },
