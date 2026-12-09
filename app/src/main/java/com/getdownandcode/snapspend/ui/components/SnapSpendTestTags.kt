@@ -28,4 +28,11 @@ object SnapSpendTestTags {
     const val EXPENSE_DETAILS_SCREEN = "expense_details_screen"
     const val RECEIPT_ITEMS_LIST = "receipt_items_list"
     const val RECEIPT_RAW_TEXT = "receipt_raw_text"
+
+    const val DASHBOARD_SCREEN = "dashboard_screen"
+    const val CURRENCY_SELECTOR = "currency_selector"
+    const val VIEW_ALL_EXPENSES_BUTTON = "view_all_expenses_button"
+    const val CURRENCY_SELECTOR_BUTTON = "currency_selector_button"
+
+    fun currencyChip(code: String): String = "currency_chip_$code"
 }

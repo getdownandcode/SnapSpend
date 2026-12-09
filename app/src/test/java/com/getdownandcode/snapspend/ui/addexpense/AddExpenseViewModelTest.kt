@@ -272,6 +272,58 @@ class AddExpenseViewModelTest {
         assertEquals("Team coffee", saved.note)
     }
 
+    @Test
+    fun `onCurrencyChange normalizes lowercase code and save uses it`() = runTest(testDispatcher) {
+        viewModel.onCurrencyChange(" usd ")
+        assertEquals("USD", viewModel.uiState.value.currencyCode)
+
+        viewModel.onAmountChange("10")
+        viewModel.onMerchantChange("Cafe")
+        viewModel.onSaveClick()
+        advanceUntilIdle()
+
+        val saved = fakeRepository.savedExpenses.single()
+        assertEquals("USD", saved.currencyCode)
+        assertEquals(1_000L, saved.amountMinor)
+    }
+
+    @Test
+    fun `onCurrencyChange ignores invalid currency codes`() = runTest(testDispatcher) {
+        val invalidCodes = listOf("XX", "TOOLONG", "123")
+
+        for (code in invalidCodes) {
+            viewModel.onCurrencyChange(code)
+            assertEquals(
+                "Expected INR to stay selected after '$code'",
+                "INR",
+                viewModel.uiState.value.currencyCode,
+            )
+        }
+    }
+
+    @Test
+    fun `onCurrencyChange clears amount error and save failure flags`() =
+        runTest(testDispatcher) {
+            viewModel.onSaveClick()
+            advanceUntilIdle()
+            assertEquals(AmountValidationError.BLANK, viewModel.uiState.value.amountError)
+
+            viewModel.onCurrencyChange("USD")
+            assertNull(viewModel.uiState.value.amountError)
+
+            fakeRepository.shouldThrow = true
+            viewModel.onAmountChange("250.00")
+            viewModel.onMerchantChange("Metro")
+            viewModel.onSaveClick()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.saveFailed)
+
+            viewModel.onCurrencyChange("EUR")
+            val state = viewModel.uiState.value
+            assertEquals("EUR", state.currencyCode)
+            assertFalse(state.saveFailed)
+        }
+
     private fun sampleReceipt(
         totalAmountMinor: Long? = 125050L,
         currencyCode: String = " usd ",

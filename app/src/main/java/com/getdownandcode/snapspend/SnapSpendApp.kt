@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.getdownandcode.snapspend.ui.addexpense.AddExpenseRoute
+import com.getdownandcode.snapspend.ui.dashboard.DashboardRoute
 import com.getdownandcode.snapspend.ui.expensedetails.ExpenseDetailsRoute
 import com.getdownandcode.snapspend.ui.expenses.ExpenseListRoute
 import com.getdownandcode.snapspend.ui.navigation.SnapSpendDestinations
@@ -22,12 +23,36 @@ fun SnapSpendApp(
 ) {
     NavHost(
         navController = navController,
-        startDestination = SnapSpendDestinations.EXPENSES_ROUTE,
+        startDestination = SnapSpendDestinations.DASHBOARD_ROUTE,
         enterTransition = { fadeIn(tween(200)) },
         exitTransition = { fadeOut(tween(200)) },
         popEnterTransition = { fadeIn(tween(200)) },
         popExitTransition = { fadeOut(tween(200)) },
     ) {
+        composable(route = SnapSpendDestinations.DASHBOARD_ROUTE) {
+            DashboardRoute(
+                onAddExpenseClick = {
+                    navController.navigate(SnapSpendDestinations.ADD_EXPENSE_ROUTE) {
+                        launchSingleTop = true
+                    }
+                },
+                onScanReceiptClick = {
+                    navController.navigate(SnapSpendDestinations.SCAN_RECEIPT_ROUTE) {
+                        launchSingleTop = true
+                    }
+                },
+                onViewAllExpensesClick = {
+                    navController.navigate(SnapSpendDestinations.EXPENSES_ROUTE) {
+                        launchSingleTop = true
+                    }
+                },
+                onExpenseClick = { expenseId ->
+                    navController.navigate(SnapSpendDestinations.expenseDetailsRoute(expenseId)) {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
         composable(route = SnapSpendDestinations.EXPENSES_ROUTE) {
             ExpenseListRoute(
                 onAddExpenseClick = {
@@ -50,10 +75,7 @@ fun SnapSpendApp(
         composable(route = SnapSpendDestinations.SCAN_RECEIPT_ROUTE) {
             ReceiptScanRoute(
                 onNavigateBack = {
-                    navController.popBackStack(
-                        route = SnapSpendDestinations.EXPENSES_ROUTE,
-                        inclusive = false,
-                    )
+                    navController.popBackStack()
                 },
                 onUseText = {
                     navController.navigate(SnapSpendDestinations.ADD_EXPENSE_ROUTE) {
@@ -65,8 +87,11 @@ fun SnapSpendApp(
         composable(route = SnapSpendDestinations.ADD_EXPENSE_ROUTE) {
             AddExpenseRoute(
                 onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onSaved = {
                     navController.popBackStack(
-                        route = SnapSpendDestinations.EXPENSES_ROUTE,
+                        SnapSpendDestinations.DASHBOARD_ROUTE,
                         inclusive = false,
                     )
                 },

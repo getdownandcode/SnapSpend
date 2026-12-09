@@ -53,4 +53,12 @@
     <string name="scan_hint">Fill the frame with the receipt</string>
     <string name="flash_state_on">Flash on</string>
     <string name="flash_state_off">Flash off</string>
+    <string name="dashboard_title">Dashboard</string>
+    <string name="recent_expenses_title">Recent expenses</string>
+    <string name="view_all_expenses_button">View all expenses</string>
+    <string name="total_all_time_label">All time</string>
+    <string name="total_this_month_label">This month</string>
+    <string name="expenses_count_format">%1$d expenses</string>
+    <string name="currency_format">Currency: %1$s</string>
+    <string name="dashboard_empty_body">Add your first expense or scan a receipt to get started.</string>
 </resources>
