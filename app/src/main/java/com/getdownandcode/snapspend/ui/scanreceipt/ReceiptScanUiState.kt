@@ -25,4 +25,7 @@ data class ReceiptScanUiState(
         get() = hasRequestedCameraPermission &&
             !hasCameraPermission &&
             !shouldShowPermissionRationale
+
+    val isTorchOn: Boolean
+        get() = isFlashOn && hasCameraPermission && error == null && capturedImagePath == null
 }

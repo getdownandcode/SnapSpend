@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -49,8 +50,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -95,11 +98,18 @@ fun ReceiptScanRoute(
             .build()
     }
 
-    LaunchedEffect(uiState.isFlashOn) {
-        imageCapture.flashMode = if (uiState.isFlashOn) {
+    var currentCamera by remember { mutableStateOf<Camera?>(null) }
+
+    LaunchedEffect(currentCamera, uiState.isTorchOn) {
+        imageCapture.flashMode = if (uiState.isTorchOn) {
             ImageCapture.FLASH_MODE_ON
         } else {
             ImageCapture.FLASH_MODE_OFF
+        }
+        try {
+            currentCamera?.cameraControl?.enableTorch(uiState.isTorchOn)
+        } catch (_: Exception) {
+            // Devices/emulators without a flash unit: torch is best-effort.
         }
     }
 
@@ -150,7 +160,9 @@ fun ReceiptScanRoute(
 
     DisposableEffect(lifecycleOwner, uiState.hasCameraPermission, uiState.error == null) {
         if (!uiState.hasCameraPermission || uiState.error != null) {
-            return@DisposableEffect onDispose {}
+            return@DisposableEffect onDispose {
+                currentCamera = null
+            }
         }
 
         var disposed = false
@@ -165,14 +177,18 @@ fun ReceiptScanRoute(
                         surfaceProvider = previewView.surfaceProvider
                     }
                     provider.unbindAll()
-                    provider.bindToLifecycle(
+                    val camera = provider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         imageCapture,
                     )
+                    if (!disposed) {
+                        currentCamera = camera
+                    }
                 } catch (_: Exception) {
                     if (!disposed) {
+                        currentCamera = null
                         viewModel.onCameraBindingFailed()
                     }
                 }
@@ -183,6 +199,12 @@ fun ReceiptScanRoute(
         onDispose {
             // CameraX unbinds automatically when the back-stack lifecycle is destroyed.
             disposed = true
+            try {
+                currentCamera?.cameraControl?.enableTorch(false)
+            } catch (_: Exception) {
+                // Devices/emulators without a flash unit: torch is best-effort.
+            }
+            currentCamera = null
         }
     }
 
