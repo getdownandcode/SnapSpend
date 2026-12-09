@@ -240,16 +240,15 @@ private fun CurrencySummaryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = total.currencyCode,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
                     text = stringResource(R.string.total_all_time_label),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Text(
@@ -271,15 +270,14 @@ private fun CurrencySummaryCard(
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 Text(
-                    text = formattedThisMonth,
+                    text = stringResource(
+                        R.string.expense_amount_format,
+                        total.currencyCode,
+                        formattedThisMonth,
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
-            Text(
-                text = stringResource(R.string.expenses_count_format, total.expenseCount),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
         }
     }
 }

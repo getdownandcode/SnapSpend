@@ -91,8 +91,10 @@ class DashboardScreenTest {
             activity.getString(R.string.expense_amount_format, "INR", "1,234.50"),
         ).assertIsDisplayed()
         composeTestRule.onNodeWithText(
-            activity.getString(R.string.expenses_count_format, 3),
+            activity.getString(R.string.expense_amount_format, "INR", "500.00"),
         ).assertIsDisplayed()
+        composeTestRule.onNodeWithText("INR").assertDoesNotExist()
+        composeTestRule.onNodeWithText("3 expenses").assertDoesNotExist()
     }
 
     @Test
