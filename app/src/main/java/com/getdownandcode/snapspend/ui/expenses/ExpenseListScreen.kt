@@ -150,14 +150,6 @@ fun ExpenseListScreen(
             }
 
             is ExpenseListUiState.Content -> {
-                val locale = LocalLocale.current.platformLocale
-                val zoneId = ZoneId.systemDefault()
-                val dateFormatter = remember(locale, zoneId) {
-                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                        .withLocale(locale)
-                        .withZone(zoneId)
-                }
-
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -177,7 +169,6 @@ fun ExpenseListScreen(
                     ) { expense ->
                         ExpenseRow(
                             expense = expense,
-                            dateFormatter = dateFormatter,
                             onClick = { onExpenseClick(expense.id) },
                         )
                     }
@@ -188,12 +179,18 @@ fun ExpenseListScreen(
 }
 
 @Composable
-private fun ExpenseRow(
+fun ExpenseRow(
     expense: Expense,
-    dateFormatter: DateTimeFormatter,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val locale = LocalLocale.current.platformLocale
+    val zoneId = remember { ZoneId.systemDefault() }
+    val dateFormatter = remember(locale, zoneId) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withZone(zoneId)
+    }
     val formattedAmount = remember(expense.amountMinor, expense.currencyCode) {
         MoneyFormatter.formatAmount(
             minorUnits = expense.amountMinor,

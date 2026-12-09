@@ -60,6 +60,19 @@ class AddExpenseViewModel @Inject constructor(
         }
     }
 
+    fun onCurrencyChange(code: String) {
+        if (_uiState.value.isSaving) return
+        val normalized = code.trim().uppercase(Locale.ROOT)
+        if (resolveFractionDigits(normalized) == null) return
+        _uiState.update {
+            it.copy(
+                currencyCode = normalized,
+                amountError = null,
+                saveFailed = false,
+            )
+        }
+    }
+
     fun consumePendingReceipt() {
         val receipt = pendingReceiptHolder.consume() ?: return
         if (_uiState.value.isSaving) return

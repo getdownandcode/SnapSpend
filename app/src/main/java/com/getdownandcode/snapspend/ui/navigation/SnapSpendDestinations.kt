@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.ui.navigation
 
 object SnapSpendDestinations {
+    const val DASHBOARD_ROUTE = "dashboard"
     const val EXPENSES_ROUTE = "expenses"
     const val SCAN_RECEIPT_ROUTE = "scan_receipt"
     const val ADD_EXPENSE_ROUTE = "add_expense"

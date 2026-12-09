@@ -41,6 +41,7 @@ class AddExpenseScreenTest {
                     onAmountChange = { state = state.copy(amountInput = it) },
                     onMerchantChange = { state = state.copy(merchantInput = it) },
                     onNoteChange = { state = state.copy(noteInput = it) },
+                    onCurrencyChange = {},
                     onSaveClick = {},
                 )
             }
@@ -69,6 +70,7 @@ class AddExpenseScreenTest {
                     onAmountChange = {},
                     onMerchantChange = {},
                     onNoteChange = {},
+                    onCurrencyChange = {},
                     onSaveClick = {},
                 )
             }
@@ -94,6 +96,7 @@ class AddExpenseScreenTest {
                     onAmountChange = {},
                     onMerchantChange = {},
                     onNoteChange = {},
+                    onCurrencyChange = {},
                     onSaveClick = {},
                 )
             }
@@ -118,6 +121,7 @@ class AddExpenseScreenTest {
                     onAmountChange = {},
                     onMerchantChange = {},
                     onNoteChange = {},
+                    onCurrencyChange = {},
                     onSaveClick = { saveClicks++ },
                 )
             }
@@ -145,6 +149,7 @@ class AddExpenseScreenTest {
                     onAmountChange = {},
                     onMerchantChange = {},
                     onNoteChange = {},
+                    onCurrencyChange = {},
                     onSaveClick = { saveClicks++ },
                 )
             }
@@ -171,6 +176,7 @@ class AddExpenseScreenTest {
                     onAmountChange = {},
                     onMerchantChange = {},
                     onNoteChange = {},
+                    onCurrencyChange = {},
                     onSaveClick = {},
                 )
             }
@@ -182,5 +188,53 @@ class AddExpenseScreenTest {
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(activity.getString(R.string.date_label))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun currencyButton_showsCurrentCurrencyCode() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                AddExpenseScreen(
+                    uiState = AddExpenseUiState(currencyCode = "USD"),
+                    onBackClick = {},
+                    onAmountChange = {},
+                    onMerchantChange = {},
+                    onNoteChange = {},
+                    onCurrencyChange = {},
+                    onSaveClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CURRENCY_SELECTOR_BUTTON)
+            .performScrollTo()
+            .assertTextContains(activity.getString(R.string.currency_format, "USD"))
+    }
+
+    @Test
+    fun tappingCurrencyButton_opensMenu_andSelectingUsdFiresCallback() {
+        var selectedCurrency: String? = null
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                AddExpenseScreen(
+                    uiState = AddExpenseUiState(),
+                    onBackClick = {},
+                    onAmountChange = {},
+                    onMerchantChange = {},
+                    onNoteChange = {},
+                    onCurrencyChange = { selectedCurrency = it },
+                    onSaveClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CURRENCY_SELECTOR_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText("USD").performClick()
+
+        assertEquals("USD", selectedCurrency)
     }
 }
