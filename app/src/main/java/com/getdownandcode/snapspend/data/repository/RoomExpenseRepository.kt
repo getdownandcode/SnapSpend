@@ -13,12 +13,24 @@ class RoomExpenseRepository @Inject constructor(
     private val expenseDao: ExpenseDao,
 ) : ExpenseRepository {
     override fun observeExpenses(): Flow<List<Expense>> =
-        expenseDao.observeAll().map { entities ->
-            entities.map { it.toDomain() }
+        expenseDao.observeAllWithReceipts().map { rows ->
+            rows.map { it.toDomain() }
         }
 
-    override suspend fun addExpense(expense: NewExpense): Long =
-        expenseDao.insert(
-            expense.toEntity(createdAtEpochMillis = Instant.now().toEpochMilli()),
-        )
+    override fun observeExpense(id: Long): Flow<Expense?> =
+        expenseDao.observeById(id).map { it?.toDomain() }
+
+    override suspend fun addExpense(expense: NewExpense): Long {
+        val expenseEntity = expense.toEntity(createdAtEpochMillis = Instant.now().toEpochMilli())
+        val receipt = expense.receipt
+        return if (receipt != null) {
+            expenseDao.insertWithReceipt(
+                expense = expenseEntity,
+                receipt = receipt.toEntity(),
+                items = receipt.toItemEntities(),
+            )
+        } else {
+            expenseDao.insert(expenseEntity)
+        }
+    }
 }

@@ -33,4 +33,24 @@
     <string name="error_recognition_failed">Could not read text from this photo. Try again.</string>
     <string name="parsed_merchant_format">Merchant: %1$s</string>
     <string name="parsed_amount_format">Total: %1$s %2$s</string>
+    <string name="open_app_settings_button">Open app settings</string>
+    <string name="date_label">Date</string>
+    <string name="expense_details_title">Expense details</string>
+    <string name="items_title">Items</string>
+    <string name="summary_title">Summary</string>
+    <string name="details_title">Receipt details</string>
+    <string name="subtotal_label">Subtotal</string>
+    <string name="tax_label">Tax</string>
+    <string name="tip_label">Tip</string>
+    <string name="total_label">Total</string>
+    <string name="transaction_id_label">Transaction ID</string>
+    <string name="receipt_number_label">Receipt / order no.</string>
+    <string name="payment_method_label">Payment</string>
+    <string name="raw_text_title">Receipt text</string>
+    <string name="expense_not_found">Expense not found</string>
+    <string name="quantity_format">×%1$d</string>
+    <string name="parsed_items_format">Items: %1$d</string>
+    <string name="scan_hint">Fill the frame with the receipt</string>
+    <string name="flash_state_on">Flash on</string>
+    <string name="flash_state_off">Flash off</string>
 </resources>

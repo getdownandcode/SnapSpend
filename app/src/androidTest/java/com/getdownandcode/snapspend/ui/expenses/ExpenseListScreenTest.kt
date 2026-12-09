@@ -31,6 +31,7 @@ class ExpenseListScreenTest {
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onExpenseClick = {},
                 )
             }
         }
@@ -68,6 +69,7 @@ class ExpenseListScreenTest {
                     uiState = ExpenseListUiState.Content(expenses),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onExpenseClick = {},
                 )
             }
         }
@@ -97,6 +99,7 @@ class ExpenseListScreenTest {
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = { clickCount++ },
                     onScanReceiptClick = {},
+                    onExpenseClick = {},
                 )
             }
         }
@@ -115,6 +118,7 @@ class ExpenseListScreenTest {
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = {},
                     onScanReceiptClick = { scanClickCount++ },
+                    onExpenseClick = {},
                 )
             }
         }
@@ -133,11 +137,41 @@ class ExpenseListScreenTest {
                     uiState = ExpenseListUiState.Empty,
                     onAddExpenseClick = {},
                     onScanReceiptClick = { scanClickCount++ },
+                    onExpenseClick = {},
                 )
             }
         }
 
         composeTestRule.onNodeWithTag(SnapSpendTestTags.EMPTY_SCAN_RECEIPT_BUTTON).performClick()
         assertEquals(1, scanClickCount)
+    }
+
+    @Test
+    fun tappingExpenseItem_invokesExpenseClickWithId() {
+        var clickedExpenseId: Long? = null
+        val expenses = listOf(
+            Expense(
+                id = 42L,
+                amountMinor = 25000L,
+                currencyCode = "INR",
+                merchant = "Blue Tokai",
+                note = null,
+                occurredAt = Instant.parse("2026-12-08T07:00:00Z"),
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(expenses),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onExpenseClick = { clickedExpenseId = it },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.expenseItem(42L)).performClick()
+        assertEquals(42L, clickedExpenseId)
     }
 }

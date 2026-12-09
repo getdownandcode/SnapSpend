@@ -1,5 +1,7 @@
 package com.getdownandcode.snapspend.ui.addexpense
 
+import java.time.Instant
+
 enum class AmountValidationError {
     BLANK,
     INVALID,
@@ -10,6 +12,7 @@ data class AddExpenseUiState(
     val merchantInput: String = "",
     val noteInput: String = "",
     val currencyCode: String = DEFAULT_CURRENCY_CODE,
+    val expenseDate: Instant? = null,
     val amountError: AmountValidationError? = null,
     val isMerchantError: Boolean = false,
     val isSaving: Boolean = false,

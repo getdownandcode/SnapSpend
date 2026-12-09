@@ -3,9 +3,11 @@ package com.getdownandcode.snapspend.ui.addexpense
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.getdownandcode.snapspend.domain.model.NewExpense
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.domain.money.MoneyParser
 import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
+import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
@@ -21,10 +23,13 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AddExpenseViewModel @Inject constructor(
     private val addExpenseUseCase: AddExpenseUseCase,
+    private val pendingReceiptHolder: PendingReceiptHolder,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddExpenseUiState())
     val uiState: StateFlow<AddExpenseUiState> = _uiState.asStateFlow()
+
+    private var pendingReceipt: ReceiptDetails? = null
 
     fun onAmountChange(value: String) {
         _uiState.update {
@@ -55,33 +60,28 @@ class AddExpenseViewModel @Inject constructor(
         }
     }
 
-    fun onPrefilledFromReceipt(
-        note: String? = null,
-        merchant: String? = null,
-        amountMinor: Long? = null,
-        currencyCode: String? = null,
-    ) {
-        val trimmedNote = note?.trim().orEmpty()
-        val trimmedMerchant = merchant?.trim().orEmpty()
-        val normalizedCurrency = currencyCode
-            ?.trim()
-            ?.uppercase(Locale.ROOT)
-            ?.takeIf { resolveFractionDigits(it) != null }
+    fun consumePendingReceipt() {
+        val receipt = pendingReceiptHolder.consume() ?: return
+        if (_uiState.value.isSaving) return
+        pendingReceipt = receipt
+
+        val trimmedMerchant = receipt.merchant?.trim().orEmpty()
+        val normalizedCurrency = receipt.currencyCode
+            .trim()
+            .uppercase(Locale.ROOT)
+            .takeIf { resolveFractionDigits(it) != null }
 
         _uiState.update { state ->
             if (state.isSaving) return@update state
 
-            val nextNote = if (state.noteInput.isBlank() && trimmedNote.isNotEmpty()) {
-                trimmedNote
-            } else {
-                state.noteInput
-            }
             val nextMerchant = if (state.merchantInput.isBlank() && trimmedMerchant.isNotEmpty()) {
                 trimmedMerchant
             } else {
                 state.merchantInput
             }
-            val prefillAmountMinor = amountMinor?.takeIf { it > 0L && state.amountInput.isBlank() }
+            val prefillAmountMinor = receipt.totalAmountMinor?.takeIf {
+                it > 0L && state.amountInput.isBlank()
+            }
             val effectiveCurrency = normalizedCurrency ?: state.currencyCode
             val nextAmount = if (prefillAmountMinor != null) {
                 MoneyFormatter.formatAmount(prefillAmountMinor, effectiveCurrency)
@@ -93,12 +93,13 @@ class AddExpenseViewModel @Inject constructor(
             } else {
                 state.currencyCode
             }
+            val nextDate = state.expenseDate ?: receipt.occurredAt
 
             state.copy(
                 amountInput = nextAmount,
                 merchantInput = nextMerchant,
-                noteInput = nextNote,
                 currencyCode = nextCurrency,
+                expenseDate = nextDate,
             )
         }
     }
@@ -140,7 +141,8 @@ class AddExpenseViewModel @Inject constructor(
             currencyCode = currentState.currencyCode,
             merchant = currentState.merchantInput.trim(),
             note = currentState.noteInput.trim().takeIf { it.isNotEmpty() },
-            occurredAt = Instant.now(),
+            occurredAt = pendingReceipt?.occurredAt ?: currentState.expenseDate ?: Instant.now(),
+            receipt = pendingReceipt,
         )
 
         _uiState.update {
@@ -155,6 +157,7 @@ class AddExpenseViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 addExpenseUseCase(newExpense)
+                pendingReceipt = null
                 _uiState.update {
                     it.copy(
                         isSaving = false,

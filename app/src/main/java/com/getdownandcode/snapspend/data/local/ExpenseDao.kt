@@ -3,6 +3,7 @@ package com.getdownandcode.snapspend.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -10,6 +11,36 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses ORDER BY occurredAtEpochMillis DESC, id DESC")
     fun observeAll(): Flow<List<ExpenseEntity>>
 
+    @Transaction
+    @Query("SELECT * FROM expenses ORDER BY occurredAtEpochMillis DESC, id DESC")
+    fun observeAllWithReceipts(): Flow<List<ExpenseWithReceipt>>
+
+    @Transaction
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    fun observeById(id: Long): Flow<ExpenseWithReceipt?>
+
     @Insert
     suspend fun insert(entity: ExpenseEntity): Long
+
+    @Insert
+    suspend fun insertReceipt(receipt: ReceiptEntity)
+
+    @Insert
+    suspend fun insertReceiptItems(items: List<ReceiptItemEntity>)
+
+    @Transaction
+    suspend fun insertWithReceipt(
+        expense: ExpenseEntity,
+        receipt: ReceiptEntity?,
+        items: List<ReceiptItemEntity>,
+    ): Long {
+        val expenseId = insert(expense)
+        if (receipt != null) {
+            insertReceipt(receipt.copy(expenseId = expenseId))
+            if (items.isNotEmpty()) {
+                insertReceiptItems(items.map { it.copy(expenseId = expenseId) })
+            }
+        }
+        return expenseId
+    }
 }

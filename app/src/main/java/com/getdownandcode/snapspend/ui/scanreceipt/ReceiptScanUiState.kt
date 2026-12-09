@@ -1,5 +1,7 @@
 package com.getdownandcode.snapspend.ui.scanreceipt
 
+import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+
 enum class ReceiptScanError {
     CAPTURE_FAILED,
     CAMERA_UNAVAILABLE,
@@ -10,16 +12,17 @@ enum class ReceiptScanError {
 data class ReceiptScanUiState(
     val hasCameraPermission: Boolean = false,
     val shouldShowPermissionRationale: Boolean = false,
+    val hasRequestedCameraPermission: Boolean = false,
     val isCapturing: Boolean = false,
     val isRecognizing: Boolean = false,
+    val isFlashOn: Boolean = false,
     val capturedImagePath: String? = null,
     val recognizedText: String = "",
-    val parsedMerchant: String? = null,
-    val parsedTotalAmountMinor: Long? = null,
-    val parsedCurrencyCode: String = DEFAULT_CURRENCY_CODE,
+    val parsedReceipt: ReceiptDetails? = null,
     val error: ReceiptScanError? = null,
 ) {
-    companion object {
-        const val DEFAULT_CURRENCY_CODE = "INR"
-    }
+    val isPermanentlyDenied: Boolean
+        get() = hasRequestedCameraPermission &&
+            !hasCameraPermission &&
+            !shouldShowPermissionRationale
 }

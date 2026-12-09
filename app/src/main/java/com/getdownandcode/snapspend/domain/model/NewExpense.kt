@@ -8,4 +8,5 @@ data class NewExpense(
     val merchant: String,
     val note: String?,
     val occurredAt: Instant,
+    val receipt: ReceiptDetails? = null,
 )
