@@ -1,8 +1,9 @@
 # SnapSpend
 
 SnapSpend is an Android app for capturing receipts and tracking expenses. The current release
-supports manual expense entry, receipt capture with structured on-device OCR, a newest-first
-expense list, and formatted receipt details, backed by local Room storage.
+supports manual expense entry, receipt capture with structured on-device OCR, a dashboard with
+per-currency totals, a newest-first expense list, and formatted receipt details, backed by local
+Room storage.
 
 ## Features
 
@@ -14,6 +15,9 @@ expense list, and formatted receipt details, backed by local Room storage.
 - [x] Structured receipt details: line items, subtotal/tax/tip, transaction and order numbers,
       payment method, and date
 - [x] Tap an expense to view formatted receipt details, including the original recognized text
+- [x] Dashboard with all-time and this-month totals grouped by currency (never converted), plus
+      recent expenses; a currency selector appears only when more than one currency is in use
+- [x] Choose the expense currency when adding an expense (default INR)
 - [x] Existing expenses preserved across database upgrades
 - [x] Newest-first expense list with localized dates and formatted amounts
 - [x] Offline persistence with Room
@@ -72,6 +76,8 @@ RoomExpenseRepository → ExpenseDao → SQLite
   ViewModels and navigation.
 - UI state is collected with `collectAsStateWithLifecycle()`.
 - All user-visible text lives in `app/src/main/res/values/strings.xml`.
+- Dashboard totals are computed in `domain/dashboard/` from the same expense Flow, grouped by
+  currency code; amounts are summed per currency in minor units and never converted.
 
 ### Receipt capture flow
 
@@ -143,10 +149,11 @@ Android Studio and run the `app` configuration on an API 26+ device or emulator.
 ```
 
 JVM tests cover amount parsing and formatting, structured receipt parsing (merchant, items,
-tax/totals, identifiers, dates), and add-expense/scan/details validation. Compose UI tests cover
-the empty and populated lists, form input, validation, scan permission/capture/review states,
-and the expense details screen. An instrumented migration test verifies that upgrading the
-database from schema v1 to v2 preserves existing expenses.
+tax/totals, identifiers, dates), dashboard totals by currency, currency selection, and
+add-expense/scan/details validation. Compose UI tests cover the dashboard (empty, single- and
+multi-currency states), the empty and populated lists, form input, validation, scan
+permission/capture/review states, and the expense details screen. An instrumented migration
+test verifies that upgrading the database from schema v1 to v2 preserves existing expenses.
 
 ## Project layout
 
