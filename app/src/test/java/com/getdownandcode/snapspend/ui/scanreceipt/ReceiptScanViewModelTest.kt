@@ -227,6 +227,56 @@ class ReceiptScanViewModelTest {
     }
 
     @Test
+    fun `isTorchOn is true only when flash on with permission and active preview`() {
+        assertFalse(ReceiptScanUiState().isTorchOn)
+
+        val previewReady = ReceiptScanUiState(
+            hasCameraPermission = true,
+            isFlashOn = true,
+            capturedImagePath = null,
+            error = null,
+        )
+        assertTrue(previewReady.isTorchOn)
+        assertFalse(previewReady.copy(isFlashOn = false).isTorchOn)
+        assertFalse(previewReady.copy(capturedImagePath = "/tmp/receipt.jpg").isTorchOn)
+        assertFalse(previewReady.copy(error = ReceiptScanError.CAPTURE_FAILED).isTorchOn)
+        assertFalse(previewReady.copy(hasCameraPermission = false).isTorchOn)
+    }
+
+    @Test
+    fun `isTorchOn updates across ViewModel capture error and scan again transitions`() =
+        runTest(testDispatcher) {
+            assertFalse(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onPermissionChanged(granted = true, shouldShowRationale = false)
+            assertFalse(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onFlashToggle()
+            assertTrue(viewModel.uiState.value.isFlashOn)
+            assertTrue(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onCaptureStarted("/tmp/receipt-torch.jpg")
+            assertTrue(viewModel.uiState.value.isFlashOn)
+            assertFalse(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onScanAgain()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isFlashOn)
+            assertTrue(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onCaptureFailed()
+            assertTrue(viewModel.uiState.value.isFlashOn)
+            assertFalse(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onScanAgain()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onPermissionChanged(granted = false, shouldShowRationale = false)
+            assertFalse(viewModel.uiState.value.isTorchOn)
+        }
+
+    @Test
     fun `requested denied with no rationale marks permanently denied and grant clears it`() =
         runTest(testDispatcher) {
             viewModel.onPermissionChanged(granted = false, shouldShowRationale = false)
