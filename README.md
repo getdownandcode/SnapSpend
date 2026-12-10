@@ -10,6 +10,7 @@ Room storage.
 - [x] Manual expense entry with inline validation
 - [x] Exact amount parsing, including grouped input such as `1,234.50`
 - [x] Receipt capture with runtime camera permission handling
+- [x] Upload a receipt photo from the gallery (same OCR review flow; no camera permission needed)
 - [x] On-device OCR (bundled ML Kit Latin) with editable review text
 - [x] Automatic merchant and total detection, prefilled into manual entry for confirmation
 - [x] Structured receipt details: line items, subtotal, discount, tax, tip, round-off,
@@ -94,7 +95,8 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
   through Add expense is stored in Room.
 - OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. Lines
   are reconstructed into visual rows from ML Kit bounding-box geometry (merging label and
-  amount columns), and capture supports a framing guide and flash toggle. The pure-Kotlin
+  amount columns), capture supports a framing guide and flash toggle, and gallery uploads use
+  the same pipeline. The pure-Kotlin
   parser in `domain/receipt/` detects merchant, line items (name, quantity, amount), subtotal,
   discount, tax, tip, round-off, payable total, transaction/order numbers, payment method, and
   date, and reconciles the payable total from its components when the printed total misreads.
@@ -154,7 +156,7 @@ JVM tests cover amount parsing and formatting, structured receipt parsing (merch
 tax/totals, identifiers, dates, geometry row reconstruction, total reconciliation), dashboard
 totals by currency, currency selection, and add-expense/scan/details validation. Compose UI
 tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
-lists, form input, validation, scan permission/capture/review states, and the expense details
+lists, form input, validation, scan/upload permission/capture/review states, and the expense details
 screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to
 v3 preserves existing expenses.
 
