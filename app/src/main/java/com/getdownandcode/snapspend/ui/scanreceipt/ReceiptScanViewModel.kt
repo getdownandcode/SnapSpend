@@ -83,6 +83,41 @@ class ReceiptScanViewModel @Inject constructor(
         }
     }
 
+    fun onImagePicked(uriString: String) {
+        if (_uiState.value.isCapturing || _uiState.value.isRecognizing) return
+        val previousPath = _uiState.value.capturedImagePath
+        _uiState.update {
+            it.copy(
+                isCapturing = false,
+                isRecognizing = true,
+                capturedImagePath = null,
+                recognizedText = "",
+                parsedReceipt = null,
+                error = null,
+            )
+        }
+        viewModelScope.launch {
+            if (previousPath != null) {
+                discardSafely(previousPath)
+            }
+            try {
+                val path = recognizeReceiptUseCase.importUri(uriString)
+                _uiState.update { it.copy(capturedImagePath = path) }
+                runRecognition(path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(error = ReceiptScanError.RECOGNITION_FAILED)
+                }
+            } finally {
+                _uiState.update {
+                    it.copy(isRecognizing = false)
+                }
+            }
+        }
+    }
+
     fun onPhotoCaptured(imagePath: String) {
         _uiState.update {
             it.copy(
@@ -96,25 +131,7 @@ class ReceiptScanViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                val lines = recognizeReceiptUseCase(imagePath)
-                val parsed = parseReceiptTextUseCase(lines)
-                if (parsed.rawText.isBlank()) {
-                    _uiState.update {
-                        it.copy(
-                            recognizedText = "",
-                            parsedReceipt = null,
-                            error = ReceiptScanError.NO_TEXT_FOUND,
-                        )
-                    }
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            recognizedText = parsed.rawText,
-                            parsedReceipt = parsed,
-                            error = null,
-                        )
-                    }
-                }
+                runRecognition(imagePath)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -125,6 +142,28 @@ class ReceiptScanViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(isRecognizing = false)
                 }
+            }
+        }
+    }
+
+    private suspend fun runRecognition(imagePath: String) {
+        val lines = recognizeReceiptUseCase(imagePath)
+        val parsed = parseReceiptTextUseCase(lines)
+        if (parsed.rawText.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    recognizedText = "",
+                    parsedReceipt = null,
+                    error = ReceiptScanError.NO_TEXT_FOUND,
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    recognizedText = parsed.rawText,
+                    parsedReceipt = parsed,
+                    error = null,
+                )
             }
         }
     }
@@ -194,13 +233,17 @@ class ReceiptScanViewModel @Inject constructor(
         }
         if (pathToDiscard != null) {
             viewModelScope.launch {
-                withContext(NonCancellable) {
-                    try {
-                        recognizeReceiptUseCase.discard(pathToDiscard)
-                    } catch (_: Exception) {
-                        // Ignore cleanup errors for temporary capture files.
-                    }
-                }
+                discardSafely(pathToDiscard)
+            }
+        }
+    }
+
+    private suspend fun discardSafely(imagePath: String) {
+        withContext(NonCancellable) {
+            try {
+                recognizeReceiptUseCase.discard(imagePath)
+            } catch (_: Exception) {
+                // Ignore cleanup errors for temporary capture files.
             }
         }
     }

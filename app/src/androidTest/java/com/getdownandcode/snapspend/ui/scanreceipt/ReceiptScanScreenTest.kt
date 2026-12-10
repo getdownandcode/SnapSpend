@@ -47,6 +47,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = { grantClicks++ },
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -83,6 +84,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -114,6 +116,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = { settingsClicks++ },
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -129,6 +132,8 @@ class ReceiptScanScreenTest {
             .assertIsDisplayed()
             .assertTextContains(activity.getString(R.string.open_app_settings_button))
             .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .assertIsDisplayed()
 
         assertEquals(1, settingsClicks)
     }
@@ -153,6 +158,7 @@ class ReceiptScanScreenTest {
                         flashToggles++
                         isFlashOn = !isFlashOn
                     },
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -193,6 +199,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -221,6 +228,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -252,6 +260,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
@@ -284,6 +293,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
@@ -335,6 +345,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -385,6 +396,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
@@ -418,6 +430,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = { updated ->
                         latestText = updated
                         state = state.copy(recognizedText = updated)
@@ -453,6 +466,7 @@ class ReceiptScanScreenTest {
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
+                    onUploadClick = {},
                     onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = { scanAgainClicks++ },
@@ -481,5 +495,134 @@ class ReceiptScanScreenTest {
             .performClick()
 
         assertEquals(1, scanAgainClicks)
+    }
+
+    @Test
+    fun permissionDeniedState_showsUploadButtonAndInvokesCallback() {
+        var uploadClicks = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = false,
+                        shouldShowPermissionRationale = false,
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = { uploadClicks++ },
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.upload_image_button))
+            .performClick()
+
+        assertEquals(1, uploadClicks)
+    }
+
+    @Test
+    fun readyState_showsUploadButtonAndInvokesCallback() {
+        var uploadClicks = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(hasCameraPermission = true),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = { uploadClicks++ },
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.upload_image_button))
+            .performClick()
+
+        assertEquals(1, uploadClicks)
+    }
+
+    @Test
+    fun errorState_showsUploadButtonAndInvokesCallback() {
+        var uploadClicks = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = false,
+                        error = ReceiptScanError.NO_TEXT_FOUND,
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = { uploadClicks++ },
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_SCAN_ERROR)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .assertIsDisplayed()
+            .assertTextContains(activity.getString(R.string.upload_image_button))
+            .performClick()
+
+        assertEquals(1, uploadClicks)
+    }
+
+    @Test
+    fun reviewStateWithoutCameraPermission_showsReviewAndHidesUploadButton() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = false,
+                        capturedImagePath = "/tmp/uploaded.jpg",
+                        recognizedText = "Cafe\nTotal 100.00",
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = {},
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON)
+            .assertDoesNotExist()
     }
 }

@@ -36,6 +36,7 @@ class DashboardScreenTest {
                     uiState = DashboardUiState.Empty,
                     onAddExpenseClick = { addClicks++ },
                     onScanReceiptClick = { scanClicks++ },
+                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -77,6 +78,7 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -115,6 +117,7 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = { selectedCurrency = it },
@@ -152,6 +155,7 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = { clickedExpenseId = it },
                     onCurrencySelected = {},
@@ -181,6 +185,7 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
+                    onUploadImageClick = {},
                     onViewAllExpensesClick = { viewAllClicks++ },
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -193,5 +198,64 @@ class DashboardScreenTest {
             .performClick()
 
         assertEquals(1, viewAllClicks)
+    }
+
+    @Test
+    fun contentState_showsUploadButtonAndFiresCallback() {
+        var uploadClicks = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                DashboardScreen(
+                    uiState = DashboardUiState.Content(
+                        totals = listOf(CurrencyTotal("INR", 25_000L, 25_000L, 1)),
+                        selectedCurrencyCode = "INR",
+                        showCurrencySelector = false,
+                        recentExpenses = emptyList(),
+                    ),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onUploadImageClick = { uploadClicks++ },
+                    onViewAllExpensesClick = {},
+                    onExpenseClick = {},
+                    onCurrencySelected = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.upload_image_button))
+            .performClick()
+
+        assertEquals(1, uploadClicks)
+    }
+
+    @Test
+    fun emptyState_showsUploadButtonAndFiresCallback() {
+        var uploadClicks = 0
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                DashboardScreen(
+                    uiState = DashboardUiState.Empty,
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onUploadImageClick = { uploadClicks++ },
+                    onViewAllExpensesClick = {},
+                    onExpenseClick = {},
+                    onCurrencySelected = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.upload_image_button))
+            .performClick()
+
+        assertEquals(1, uploadClicks)
     }
 }
