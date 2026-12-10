@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,7 @@ import kotlinx.coroutines.launch
 fun ReceiptScanRoute(
     onNavigateBack: () -> Unit,
     onUseText: () -> Unit,
+    autoPickImage: Boolean = false,
     viewModel: ReceiptScanViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +128,22 @@ fun ReceiptScanRoute(
             granted = granted,
             shouldShowRationale = shouldShow,
         )
+    }
+
+    val pickImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onImagePicked(uri.toString())
+        }
+    }
+
+    var hasAutoPicked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoPickImage) {
+        if (autoPickImage && !hasAutoPicked) {
+            hasAutoPicked = true
+            pickImageLauncher.launch("image/*")
+        }
     }
 
     DisposableEffect(lifecycleOwner, context, activity) {
@@ -252,6 +270,11 @@ fun ReceiptScanRoute(
             }
         },
         onFlashToggle = viewModel::onFlashToggle,
+        onUploadClick = {
+            if (!uiState.isCapturing && !uiState.isRecognizing) {
+                pickImageLauncher.launch("image/*")
+            }
+        },
         onRecognizedTextChange = viewModel::onRecognizedTextChange,
         onContinueClick = {
             viewModel.prepareContinue()
@@ -275,6 +298,7 @@ fun ReceiptScanScreen(
     onRequestPermissionClick: () -> Unit,
     onCaptureClick: () -> Unit,
     onFlashToggle: () -> Unit,
+    onUploadClick: () -> Unit,
     onRecognizedTextChange: (String) -> Unit,
     onContinueClick: () -> Unit,
     onScanAgainClick: () -> Unit,
@@ -298,54 +322,6 @@ fun ReceiptScanScreen(
         },
     ) { innerPadding ->
         when {
-            !uiState.hasCameraPermission -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                ) {
-                    Text(
-                        text = stringResource(R.string.camera_permission_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.camera_permission_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (uiState.shouldShowPermissionRationale || uiState.isPermanentlyDenied) {
-                        Text(
-                            text = stringResource(R.string.camera_permission_rationale),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    Button(
-                        onClick = onRequestPermissionClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .testTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (uiState.isPermanentlyDenied) {
-                                    R.string.open_app_settings_button
-                                } else {
-                                    R.string.grant_camera_permission_button
-                                },
-                            ),
-                        )
-                    }
-                }
-            }
-
             uiState.error != null -> {
                 val messageRes = when (uiState.error) {
                     ReceiptScanError.CAPTURE_FAILED -> R.string.error_capture_failed
@@ -382,6 +358,14 @@ fun ReceiptScanScreen(
                             .testTag(SnapSpendTestTags.SCAN_AGAIN_BUTTON),
                     ) {
                         Text(text = stringResource(R.string.scan_again_button))
+                    }
+                    OutlinedButton(
+                        onClick = onUploadClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.upload_image_button))
                     }
                 }
             }
@@ -523,6 +507,62 @@ fun ReceiptScanScreen(
                 }
             }
 
+            !uiState.hasCameraPermission -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                ) {
+                    Text(
+                        text = stringResource(R.string.camera_permission_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.camera_permission_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (uiState.shouldShowPermissionRationale || uiState.isPermanentlyDenied) {
+                        Text(
+                            text = stringResource(R.string.camera_permission_rationale),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Button(
+                        onClick = onRequestPermissionClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .testTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (uiState.isPermanentlyDenied) {
+                                    R.string.open_app_settings_button
+                                } else {
+                                    R.string.grant_camera_permission_button
+                                },
+                            ),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onUploadClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.upload_image_button))
+                    }
+                }
+            }
+
             else -> {
                 Box(
                     modifier = Modifier
@@ -565,7 +605,7 @@ fun ReceiptScanScreen(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Button(
@@ -595,6 +635,17 @@ fun ReceiptScanScreen(
                                     ),
                                 )
                             }
+                            TextButton(
+                                onClick = onUploadClick,
+                                colors = ButtonDefaults.textButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface.copy(
+                                        alpha = 0.85f,
+                                    ),
+                                ),
+                                modifier = Modifier.testTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON),
+                            ) {
+                                Text(text = stringResource(R.string.upload_image_button))
+                            }
                         }
                     }
                 }
@@ -622,6 +673,7 @@ private fun ReceiptScanPermissionPreview() {
             onRequestPermissionClick = {},
             onCaptureClick = {},
             onFlashToggle = {},
+            onUploadClick = {},
             onRecognizedTextChange = {},
             onContinueClick = {},
             onScanAgainClick = {},
@@ -665,6 +717,7 @@ private fun ReceiptScanReviewPreview() {
             onRequestPermissionClick = {},
             onCaptureClick = {},
             onFlashToggle = {},
+            onUploadClick = {},
             onRecognizedTextChange = {},
             onContinueClick = {},
             onScanAgainClick = {},

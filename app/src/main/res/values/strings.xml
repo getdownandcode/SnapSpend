@@ -16,6 +16,7 @@
     <string name="error_merchant_blank">Enter a merchant</string>
     <string name="error_save_expense">Could not save the expense. Try again.</string>
     <string name="scan_receipt_button">Scan receipt</string>
+    <string name="upload_image_button">Upload image</string>
     <string name="scan_receipt_title">Scan receipt</string>
     <string name="camera_permission_title">Camera permission needed</string>
     <string name="camera_permission_body">SnapSpend needs camera access to capture a receipt photo.</string>

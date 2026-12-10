@@ -19,6 +19,7 @@ object SnapSpendTestTags {
     const val GRANT_CAMERA_PERMISSION_BUTTON = "grant_camera_permission_button"
     const val CAPTURE_RECEIPT_BUTTON = "capture_receipt_button"
     const val FLASH_TOGGLE_BUTTON = "flash_toggle_button"
+    const val UPLOAD_IMAGE_BUTTON = "upload_image_button"
     const val RECOGNIZED_TEXT_FIELD = "recognized_text_field"
     const val USE_RECOGNIZED_TEXT_BUTTON = "use_recognized_text_button"
     const val SCAN_AGAIN_BUTTON = "scan_again_button"
@@ -32,6 +33,7 @@ object SnapSpendTestTags {
     const val DASHBOARD_SCREEN = "dashboard_screen"
     const val CURRENCY_SELECTOR = "currency_selector"
     const val VIEW_ALL_EXPENSES_BUTTON = "view_all_expenses_button"
+    const val DASHBOARD_UPLOAD_BUTTON = "dashboard_upload_button"
     const val CURRENCY_SELECTOR_BUTTON = "currency_selector_button"
 
     fun currencyChip(code: String): String = "currency_chip_$code"

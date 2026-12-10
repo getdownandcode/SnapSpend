@@ -16,6 +16,11 @@ class RecognizeReceiptUseCase @Inject constructor(
 
     suspend fun newCapturePath(): String = receiptImageStore.newCapturePath()
 
+    suspend fun importUri(uriString: String): String {
+        require(uriString.isNotBlank()) { "Image URI must not be blank" }
+        return receiptImageStore.copyUriToCapture(uriString)
+    }
+
     suspend fun discard(imagePath: String) {
         if (imagePath.isBlank()) return
         receiptImageStore.deleteCapture(imagePath)

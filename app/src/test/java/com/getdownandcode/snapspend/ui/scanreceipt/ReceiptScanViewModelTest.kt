@@ -336,6 +336,115 @@ class ReceiptScanViewModelTest {
             assertNull(state.error)
         }
 
+    @Test
+    fun `onImagePicked copies uri recognizes lines and sets parsed receipt and path`() =
+        runTest(testDispatcher) {
+            val gate = CompletableDeferred<Unit>()
+            fakeRecognizer.gate = gate
+            fakeImageStore.copiedPath = "/tmp/uploaded-1.jpg"
+            fakeRecognizer.resultText = "Blue Tokai\nLatte 180.00\nTOTAL 180.00"
+            viewModel.onPermissionChanged(granted = true, shouldShowRationale = false)
+            viewModel.onFlashToggle()
+            assertTrue(viewModel.uiState.value.isTorchOn)
+
+            viewModel.onImagePicked("content://media/external/images/42")
+            testScheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.isRecognizing)
+            assertEquals("/tmp/uploaded-1.jpg", viewModel.uiState.value.capturedImagePath)
+            assertFalse(viewModel.uiState.value.isTorchOn)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("content://media/external/images/42"),
+                fakeImageStore.copiedUris,
+            )
+            assertEquals(listOf("/tmp/uploaded-1.jpg"), fakeRecognizer.recognizedPaths)
+            val state = viewModel.uiState.value
+            assertFalse(state.isRecognizing)
+            assertNull(state.error)
+            assertEquals("/tmp/uploaded-1.jpg", state.capturedImagePath)
+            assertEquals("Blue Tokai\nLatte 180.00\nTOTAL 180.00", state.recognizedText)
+            assertEquals("Blue Tokai", state.parsedReceipt?.merchant)
+            assertEquals(18000L, state.parsedReceipt?.totalAmountMinor)
+        }
+
+    @Test
+    fun `onImagePicked with blank ocr lines sets no text found error and keeps path for cleanup`() =
+        runTest(testDispatcher) {
+            fakeImageStore.copiedPath = "/tmp/uploaded-blank.jpg"
+            fakeRecognizer.resultText = "   \n  "
+
+            viewModel.onImagePicked("content://media/external/images/43")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(ReceiptScanError.NO_TEXT_FOUND, state.error)
+            assertEquals("", state.recognizedText)
+            assertNull(state.parsedReceipt)
+            assertFalse(state.isRecognizing)
+            assertEquals("/tmp/uploaded-blank.jpg", state.capturedImagePath)
+        }
+
+    @Test
+    fun `onImagePicked sets recognition failed error when importUri or recognizer throws`() =
+        runTest(testDispatcher) {
+            fakeImageStore.shouldThrowOnCopyUri = true
+
+            viewModel.onImagePicked("content://media/external/images/bad")
+            advanceUntilIdle()
+
+            assertEquals(ReceiptScanError.RECOGNITION_FAILED, viewModel.uiState.value.error)
+            assertFalse(viewModel.uiState.value.isRecognizing)
+            assertNull(viewModel.uiState.value.capturedImagePath)
+
+            fakeImageStore.shouldThrowOnCopyUri = false
+            fakeImageStore.copiedPath = "/tmp/uploaded-fail.jpg"
+            fakeRecognizer.shouldThrow = true
+
+            viewModel.onImagePicked("content://media/external/images/44")
+            advanceUntilIdle()
+
+            assertEquals(ReceiptScanError.RECOGNITION_FAILED, viewModel.uiState.value.error)
+            assertFalse(viewModel.uiState.value.isRecognizing)
+            assertEquals("/tmp/uploaded-fail.jpg", viewModel.uiState.value.capturedImagePath)
+        }
+
+    @Test
+    fun `onDiscard and onScanAgain after upload delete copied temp file`() =
+        runTest(testDispatcher) {
+            fakeImageStore.copiedPath = "/tmp/uploaded-discard.jpg"
+            fakeRecognizer.resultText = "Fresh Mart\nTOTAL 100.00"
+
+            viewModel.onImagePicked("content://media/external/images/45")
+            advanceUntilIdle()
+            viewModel.prepareContinue()
+
+            viewModel.onDiscard()
+            advanceUntilIdle()
+
+            assertEquals(listOf("/tmp/uploaded-discard.jpg"), fakeImageStore.deletedPaths)
+            assertNull(fakeHolder.current)
+            assertNull(viewModel.uiState.value.capturedImagePath)
+            assertEquals("", viewModel.uiState.value.recognizedText)
+            assertNull(viewModel.uiState.value.parsedReceipt)
+
+            fakeImageStore.copiedPath = "/tmp/uploaded-again.jpg"
+            viewModel.onImagePicked("content://media/external/images/46")
+            advanceUntilIdle()
+
+            viewModel.onScanAgain()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("/tmp/uploaded-discard.jpg", "/tmp/uploaded-again.jpg"),
+                fakeImageStore.deletedPaths,
+            )
+            assertNull(viewModel.uiState.value.capturedImagePath)
+        }
+
     private class FakePendingReceiptHolder : PendingReceiptHolder {
         var current: ReceiptDetails? = null
 
@@ -359,8 +468,10 @@ class ReceiptScanViewModelTest {
         var resultLines: List<OcrLine>? = null
         var shouldThrow: Boolean = false
         var gate: CompletableDeferred<Unit>? = null
+        val recognizedPaths = mutableListOf<String>()
 
         override suspend fun recognizeText(imagePath: String): List<OcrLine> {
+            recognizedPaths.add(imagePath)
             gate?.await()
             if (shouldThrow) {
                 throw IllegalStateException("Simulated OCR failure")
@@ -373,7 +484,10 @@ class ReceiptScanViewModelTest {
 
     private class FakeReceiptImageStore : ReceiptImageStore {
         var nextPath: String = "/tmp/capture.jpg"
+        var copiedPath: String = "/tmp/copied.jpg"
         var shouldThrowOnNewPath: Boolean = false
+        var shouldThrowOnCopyUri: Boolean = false
+        val copiedUris = mutableListOf<String>()
         val deletedPaths = mutableListOf<String>()
 
         override suspend fun newCapturePath(): String {
@@ -381,6 +495,14 @@ class ReceiptScanViewModelTest {
                 throw IllegalStateException("Simulated store failure")
             }
             return nextPath
+        }
+
+        override suspend fun copyUriToCapture(uriString: String): String {
+            copiedUris.add(uriString)
+            if (shouldThrowOnCopyUri) {
+                throw IllegalStateException("Simulated copy failure")
+            }
+            return copiedPath
         }
 
         override suspend fun deleteCapture(imagePath: String) {
