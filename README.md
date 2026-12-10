@@ -12,8 +12,8 @@ Room storage.
 - [x] Receipt capture with runtime camera permission handling
 - [x] On-device OCR (bundled ML Kit Latin) with editable review text
 - [x] Automatic merchant and total detection, prefilled into manual entry for confirmation
-- [x] Structured receipt details: line items, subtotal/tax/tip, transaction and order numbers,
-      payment method, and date
+- [x] Structured receipt details: line items, subtotal, discount, tax, tip, round-off,
+      transaction/order numbers, payment method, and date
 - [x] Tap an expense to view formatted receipt details, including the original recognized text
 - [x] Dashboard with all-time and this-month totals grouped by currency (never converted), plus
       recent expenses; a currency selector appears only when more than one currency is in use
@@ -92,12 +92,14 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
   Manual entry remains available.
 - Receipt images are temporary working files and are deleted after use. Only expense data saved
   through Add expense is stored in Room.
-- OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. Text
-  is reconstructed in reading order from ML Kit block geometry, and capture supports a framing
-  guide and flash toggle. The pure-Kotlin parser in `domain/receipt/` detects merchant, line
-  items (name, quantity, amount), subtotal, tax, tip, payable total, transaction/order numbers,
-  payment method, and date. The user reviews and edits the prefilled merchant, amount, and date
-  before saving; the note field stays available for their own note.
+- OCR runs on-device with the bundled ML Kit Latin model, so recognition works offline. Lines
+  are reconstructed into visual rows from ML Kit bounding-box geometry (merging label and
+  amount columns), and capture supports a framing guide and flash toggle. The pure-Kotlin
+  parser in `domain/receipt/` detects merchant, line items (name, quantity, amount), subtotal,
+  discount, tax, tip, round-off, payable total, transaction/order numbers, payment method, and
+  date, and reconciles the payable total from its components when the printed total misreads.
+  The user reviews and edits the prefilled merchant, amount, and date before saving; the note
+  field stays available for their own note.
 - Structured receipt data is saved with the expense. Tapping an expense opens its formatted
   details — items, summary, identifiers, and the original recognized text at the bottom.
 
@@ -120,8 +122,8 @@ The `expenses` table stores `amountMinor`, `currencyCode`, `merchant`, `note`,
 `occurredAtEpochMillis`, and `createdAtEpochMillis`. `occurredAtEpochMillis` is indexed, and
 queries return newest first. Room schemas are exported to `app/schemas/` and committed.
 Destructive migrations are disabled. Structured receipt fields live in separate `receipts` and
-`receipt_items` tables linked to each expense; upgrading from schema v1 adds the new tables
-without touching existing expense rows.
+`receipt_items` tables linked to each expense; explicit migrations (currently schema v3) add
+tables/columns without touching existing expense rows.
 
 ## Build and run
 
@@ -149,11 +151,12 @@ Android Studio and run the `app` configuration on an API 26+ device or emulator.
 ```
 
 JVM tests cover amount parsing and formatting, structured receipt parsing (merchant, items,
-tax/totals, identifiers, dates), dashboard totals by currency, currency selection, and
-add-expense/scan/details validation. Compose UI tests cover the dashboard (empty, single- and
-multi-currency states), the empty and populated lists, form input, validation, scan
-permission/capture/review states, and the expense details screen. An instrumented migration
-test verifies that upgrading the database from schema v1 to v2 preserves existing expenses.
+tax/totals, identifiers, dates, geometry row reconstruction, total reconciliation), dashboard
+totals by currency, currency selection, and add-expense/scan/details validation. Compose UI
+tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
+lists, form input, validation, scan permission/capture/review states, and the expense details
+screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to
+v3 preserves existing expenses.
 
 ## Project layout
 
