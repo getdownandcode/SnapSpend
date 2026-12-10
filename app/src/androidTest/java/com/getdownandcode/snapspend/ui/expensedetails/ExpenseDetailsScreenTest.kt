@@ -14,6 +14,7 @@ import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.time.Instant
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +77,10 @@ class ExpenseDetailsScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(rawText).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.discount_label))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(activity.getString(R.string.round_off_label))
+            .assertDoesNotExist()
     }
 
     @Test
@@ -125,5 +130,79 @@ class ExpenseDetailsScreenTest {
         val activity = composeTestRule.activity
         composeTestRule.onNodeWithText(activity.getString(R.string.expense_not_found))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun receiptSummary_showsDiscountAndRoundOffInOrderWithSignedFormatting() {
+        val expense = Expense(
+            id = 3L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+            receipt = ReceiptDetails(
+                merchant = "Donebiryani Mane",
+                totalAmountMinor = 21500L,
+                subtotalAmountMinor = 30000L,
+                taxAmountMinor = 1026L,
+                tipAmountMinor = 500L,
+                transactionId = null,
+                receiptNumber = "23412",
+                paymentMethod = "Online",
+                occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+                currencyCode = "INR",
+                items = listOf(
+                    ReceiptLineItem(
+                        name = "Butter Pepper Chicken",
+                        quantity = 1,
+                        amountMinor = 30000L,
+                    ),
+                ),
+                rawText = "Donebiryani Mane",
+                discountAmountMinor = -9500L,
+                roundOffMinor = -26L,
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        val subtotalNode = composeTestRule.onNodeWithText(activity.getString(R.string.subtotal_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val discountNode = composeTestRule.onNodeWithText(activity.getString(R.string.discount_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val taxNode = composeTestRule.onNodeWithText(activity.getString(R.string.tax_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val tipNode = composeTestRule.onNodeWithText(activity.getString(R.string.tip_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val roundOffNode = composeTestRule.onNodeWithText(activity.getString(R.string.round_off_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        val totalNode = composeTestRule.onNodeWithText(activity.getString(R.string.total_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.expense_amount_format, "INR", "-95.00"),
+        ).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.expense_amount_format, "INR", "-0.26"),
+        ).performScrollTo().assertIsDisplayed()
+
+        val tops = listOf(subtotalNode, discountNode, taxNode, tipNode, roundOffNode, totalNode)
+            .map { it.fetchSemanticsNode().boundsInRoot.top }
+        assertTrue("Expected summary rows in ascending vertical order: $tops", tops.zipWithNext().all { (a, b) -> a < b })
     }
 }

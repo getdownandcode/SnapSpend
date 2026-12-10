@@ -21,4 +21,6 @@ data class ReceiptDetails(
     val currencyCode: String,
     val items: List<ReceiptLineItem>,
     val rawText: String,
+    val discountAmountMinor: Long? = null,
+    val roundOffMinor: Long? = null,
 )

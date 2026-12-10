@@ -229,8 +229,10 @@ fun ExpenseDetailsScreen(
                         }
 
                         if (receipt.subtotalAmountMinor != null ||
+                            receipt.discountAmountMinor != null ||
                             receipt.taxAmountMinor != null ||
                             receipt.tipAmountMinor != null ||
+                            receipt.roundOffMinor != null ||
                             receipt.totalAmountMinor != null
                         ) {
                             DetailSectionCard(title = stringResource(R.string.summary_title)) {
@@ -238,6 +240,13 @@ fun ExpenseDetailsScreen(
                                     AmountDetailRow(
                                         label = stringResource(R.string.subtotal_label),
                                         amountMinor = subtotal,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                                receipt.discountAmountMinor?.let { discount ->
+                                    AmountDetailRow(
+                                        label = stringResource(R.string.discount_label),
+                                        amountMinor = discount,
                                         currencyCode = receipt.currencyCode,
                                     )
                                 }
@@ -252,6 +261,13 @@ fun ExpenseDetailsScreen(
                                     AmountDetailRow(
                                         label = stringResource(R.string.tip_label),
                                         amountMinor = tip,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                                receipt.roundOffMinor?.let { roundOff ->
+                                    AmountDetailRow(
+                                        label = stringResource(R.string.round_off_label),
+                                        amountMinor = roundOff,
                                         currencyCode = receipt.currencyCode,
                                     )
                                 }

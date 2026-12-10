@@ -60,6 +60,8 @@ fun ExpenseWithReceipt.toDomain(): Expense {
                     )
                 },
             rawText = receiptEntity.rawText,
+            discountAmountMinor = receiptEntity.discountAmountMinor,
+            roundOffMinor = receiptEntity.roundOffMinor,
         )
     }
     return expense.toDomain().copy(receipt = domainReceipt)
@@ -85,6 +87,8 @@ fun ReceiptDetails.toEntity(expenseId: Long = 0L): ReceiptEntity = ReceiptEntity
     paymentMethod = paymentMethod,
     rawText = rawText,
     currencyCode = sanitizeCurrencyCode(currencyCode),
+    discountAmountMinor = discountAmountMinor,
+    roundOffMinor = roundOffMinor,
 )
 
 fun ReceiptDetails.toItemEntities(expenseId: Long = 0L): List<ReceiptItemEntity> =

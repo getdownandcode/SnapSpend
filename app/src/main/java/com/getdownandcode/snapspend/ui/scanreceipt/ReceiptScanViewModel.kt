@@ -96,8 +96,9 @@ class ReceiptScanViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                val text = recognizeReceiptUseCase(imagePath)
-                if (text.isBlank()) {
+                val lines = recognizeReceiptUseCase(imagePath)
+                val parsed = parseReceiptTextUseCase(lines)
+                if (parsed.rawText.isBlank()) {
                     _uiState.update {
                         it.copy(
                             recognizedText = "",
@@ -106,10 +107,9 @@ class ReceiptScanViewModel @Inject constructor(
                         )
                     }
                 } else {
-                    val parsed = parseReceiptTextUseCase(text)
                     _uiState.update {
                         it.copy(
-                            recognizedText = text,
+                            recognizedText = parsed.rawText,
                             parsedReceipt = parsed,
                             error = null,
                         )
