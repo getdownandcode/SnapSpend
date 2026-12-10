@@ -40,8 +40,10 @@
     <string name="summary_title">Summary</string>
     <string name="details_title">Receipt details</string>
     <string name="subtotal_label">Subtotal</string>
+    <string name="discount_label">Discount</string>
     <string name="tax_label">Tax</string>
     <string name="tip_label">Tip</string>
+    <string name="round_off_label">Round off</string>
     <string name="total_label">Total</string>
     <string name="transaction_id_label">Transaction ID</string>
     <string name="receipt_number_label">Receipt / order no.</string>
@@ -50,7 +52,7 @@
     <string name="expense_not_found">Expense not found</string>
     <string name="quantity_format">×%1$d</string>
     <string name="parsed_items_format">Items: %1$d</string>
-    <string name="scan_hint">Fill the frame with the receipt</string>
+    <string name="scan_hint">Move closer — fill the frame width with the receipt</string>
     <string name="flash_state_on">Flash on</string>
     <string name="flash_state_off">Flash off</string>
     <string name="dashboard_title">Dashboard</string>

@@ -29,4 +29,6 @@ data class ReceiptEntity(
     val paymentMethod: String?,
     val rawText: String,
     val currencyCode: String,
+    val discountAmountMinor: Long? = null,
+    val roundOffMinor: Long? = null,
 )

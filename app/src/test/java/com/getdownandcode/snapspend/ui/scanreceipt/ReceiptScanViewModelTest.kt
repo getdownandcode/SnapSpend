@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.ui.scanreceipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.receipt.OcrLine
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.repository.ReceiptImageStore
 import com.getdownandcode.snapspend.domain.repository.ReceiptTextRecognizer
@@ -310,6 +311,31 @@ class ReceiptScanViewModelTest {
         assertEquals(ReceiptScanError.CAPTURE_FAILED, viewModel.uiState.value.error)
     }
 
+    @Test
+    fun `geometry ocr lines reconstruct raw text and parse split columns`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultLines = listOf(
+                OcrLine("Donebiryani Mane", left = 40, top = 20, right = 340, bottom = 70),
+                OcrLine("CGST@2.5 2.5%", left = 40, top = 120, right = 220, bottom = 140),
+                OcrLine("5.13", left = 420, top = 121, right = 500, bottom = 141),
+                OcrLine("Grand Totai", left = 40, top = 160, right = 200, bottom = 180),
+                OcrLine("215.00", left = 410, top = 161, right = 500, bottom = 181),
+            )
+
+            viewModel.onPhotoCaptured("/tmp/receipt-geo.jpg")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(
+                "Donebiryani Mane\nCGST@2.5 2.5% 5.13\nGrand Totai 215.00",
+                state.recognizedText,
+            )
+            assertEquals("Donebiryani Mane", state.parsedReceipt?.merchant)
+            assertEquals(513L, state.parsedReceipt?.taxAmountMinor)
+            assertEquals(21500L, state.parsedReceipt?.totalAmountMinor)
+            assertNull(state.error)
+        }
+
     private class FakePendingReceiptHolder : PendingReceiptHolder {
         var current: ReceiptDetails? = null
 
@@ -330,15 +356,18 @@ class ReceiptScanViewModelTest {
 
     private class FakeReceiptTextRecognizer : ReceiptTextRecognizer {
         var resultText: String = ""
+        var resultLines: List<OcrLine>? = null
         var shouldThrow: Boolean = false
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun recognizeText(imagePath: String): String {
+        override suspend fun recognizeText(imagePath: String): List<OcrLine> {
             gate?.await()
             if (shouldThrow) {
                 throw IllegalStateException("Simulated OCR failure")
             }
-            return resultText
+            return resultLines ?: resultText.lines().map {
+                OcrLine(text = it, left = 0, top = 0, right = 0, bottom = 0)
+            }
         }
     }
 

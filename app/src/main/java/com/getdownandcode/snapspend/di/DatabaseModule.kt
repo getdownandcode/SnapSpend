@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.getdownandcode.snapspend.data.local.ExpenseDao
 import com.getdownandcode.snapspend.data.local.MIGRATION_1_2
+import com.getdownandcode.snapspend.data.local.MIGRATION_2_3
 import com.getdownandcode.snapspend.data.local.SnapSpendDatabase
 import dagger.Module
 import dagger.Provides
@@ -24,7 +25,7 @@ object DatabaseModule {
         context,
         SnapSpendDatabase::class.java,
         "snapspend",
-    ).addMigrations(MIGRATION_1_2).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
     @Provides
     fun provideExpenseDao(database: SnapSpendDatabase): ExpenseDao = database.expenseDao()

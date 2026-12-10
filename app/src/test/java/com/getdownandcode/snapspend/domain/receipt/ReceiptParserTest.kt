@@ -418,4 +418,260 @@ class ReceiptParserTest {
             nineties.occurredAt,
         )
     }
+
+    @Test
+    fun `row reconstruction pairs label segment with right-column amount on same visual row`() {
+        val lines = listOf(
+            OcrLine("5.13", left = 420, top = 504, right = 500, bottom = 534),
+            OcrLine("Donebiryani Mane", left = 40, top = 40, right = 360, bottom = 90),
+            OcrLine("CGST@2.5 2.5%", left = 40, top = 500, right = 240, bottom = 530),
+            OcrLine("SGST@2.5 2.5%", left = 40, top = 540, right = 240, bottom = 570),
+            OcrLine("5.13", left = 420, top = 544, right = 500, bottom = 574),
+            OcrLine("Grand Total", left = 40, top = 590, right = 220, bottom = 620),
+            OcrLine("210.26", left = 400, top = 592, right = 500, bottom = 622),
+        )
+
+        val parsed = ReceiptParser.parseOcrLines(lines, currencyCode = "INR")
+
+        assertEquals(1026L, parsed.taxAmountMinor)
+        assertEquals(21026L, parsed.totalAmountMinor)
+        assertTrue(parsed.rawText.contains("CGST@2.5 2.5% 5.13"))
+        assertTrue(parsed.rawText.contains("SGST@2.5 2.5% 5.13"))
+    }
+
+    @Test
+    fun `row reconstruction does not merge lines with at most 30 percent vertical overlap`() {
+        val lines = listOf(
+            OcrLine("Cafe Aroma", left = 20, top = 20, right = 220, bottom = 60),
+            OcrLine("Latte", left = 20, top = 100, right = 120, bottom = 120),
+            // overlap = 120 - 114 = 6; smaller height = 20 -> 30% (not > 30%)
+            OcrLine("150.00", left = 300, top = 114, right = 400, bottom = 134),
+            OcrLine("Total 150.00", left = 20, top = 160, right = 200, bottom = 180),
+        )
+
+        val parsed = ReceiptParser.parseOcrLines(lines, currencyCode = "INR")
+
+        assertEquals("Cafe Aroma\nLatte\n150.00\nTotal 150.00", parsed.rawText)
+        assertEquals(
+            listOf(ReceiptLineItem(name = "Latte", quantity = null, amountMinor = 15000L)),
+            parsed.items,
+        )
+    }
+
+    @Test
+    fun `merchant prefers tallest valid line excluding PAID and WELCOME and breaks ties by earliest`() {
+        val tallerWins = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("PAID", left = 180, top = 10, right = 340, bottom = 90),
+                OcrLine("WELCOME", left = 140, top = 95, right = 380, bottom = 165),
+                OcrLine("Tax Invoice", left = 40, top = 170, right = 260, bottom = 210),
+                OcrLine("Swiggy Order", left = 40, top = 215, right = 240, bottom = 235),
+                OcrLine("Donebiryani Mane", left = 40, top = 245, right = 420, bottom = 295),
+                OcrLine("TOTAL 215.00", left = 40, top = 320, right = 240, bottom = 345),
+            ),
+        )
+        assertEquals("Donebiryani Mane", tallerWins.merchant)
+
+        val tieBreaksFirst = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("First Bakery", left = 40, top = 20, right = 260, bottom = 60),
+                OcrLine("Second Kitchen", left = 40, top = 80, right = 280, bottom = 120),
+                OcrLine("TOTAL 100.00", left = 40, top = 140, right = 200, bottom = 160),
+            ),
+        )
+        assertEquals("First Bakery", tieBreaksFirst.merchant)
+    }
+
+    @Test
+    fun `parses swiggy thermal receipt end to end with reconciled total when grand total misread`() {
+        val swiggyBaseLines = listOf(
+            OcrLine("PAID", left = 200, top = 20, right = 340, bottom = 90),
+            OcrLine("TAX INVOICE", left = 170, top = 100, right = 370, bottom = 126),
+            OcrLine("Swiggy", left = 40, top = 135, right = 140, bottom = 158),
+            OcrLine("Donebiryani Mane", left = 40, top = 165, right = 420, bottom = 220),
+            OcrLine("10/12/2026 12:22", left = 40, top = 230, right = 240, bottom = 252),
+            OcrLine("Order No: 23412", left = 40, top = 260, right = 220, bottom = 282),
+            OcrLine("Item", left = 40, top = 295, right = 110, bottom = 315),
+            OcrLine("Qty", left = 260, top = 295, right = 300, bottom = 315),
+            OcrLine("Price", left = 320, top = 295, right = 380, bottom = 315),
+            OcrLine("Amount", left = 410, top = 295, right = 500, bottom = 315),
+            // Numbers on first visual row, 4-line wrapped item name
+            OcrLine("Butter", left = 40, top = 325, right = 120, bottom = 345),
+            OcrLine("1", left = 270, top = 326, right = 290, bottom = 346),
+            OcrLine("300.00", left = 320, top = 326, right = 390, bottom = 346),
+            OcrLine("300.00", left = 420, top = 326, right = 500, bottom = 346),
+            OcrLine("Garlic", left = 40, top = 352, right = 120, bottom = 372),
+            OcrLine("Pepper Chicken", left = 40, top = 378, right = 210, bottom = 398),
+            OcrLine("Boneless", left = 40, top = 404, right = 150, bottom = 424),
+            OcrLine("Sub Total", left = 40, top = 445, right = 160, bottom = 465),
+            OcrLine("300.00", left = 420, top = 446, right = 500, bottom = 466),
+            OcrLine("Discount", left = 40, top = 475, right = 150, bottom = 495),
+            OcrLine("-95.00", left = 420, top = 476, right = 500, bottom = 496),
+            OcrLine("CGST@2.5 2.5%", left = 40, top = 505, right = 220, bottom = 525),
+            OcrLine("5.13", left = 440, top = 506, right = 500, bottom = 526),
+            OcrLine("SGST@2.5 2.5%", left = 40, top = 535, right = 220, bottom = 555),
+            OcrLine("5.13", left = 440, top = 536, right = 500, bottom = 556),
+            OcrLine("Round Off", left = 40, top = 565, right = 160, bottom = 585),
+            OcrLine("-0.26", left = 435, top = 566, right = 500, bottom = 586),
+        )
+
+        val misreadTotalLines = swiggyBaseLines + listOf(
+            OcrLine("Grand Totai", left = 40, top = 598, right = 210, bottom = 622),
+            OcrLine("15.00", left = 430, top = 599, right = 500, bottom = 623),
+        )
+        val parsedMisread = ReceiptParser.parseOcrLines(misreadTotalLines, currencyCode = "INR")
+
+        assertEquals("Donebiryani Mane", parsedMisread.merchant)
+        assertEquals(1, parsedMisread.items.size)
+        val item = parsedMisread.items.single()
+        assertEquals(1, item.quantity)
+        assertEquals(30000L, item.amountMinor)
+        assertTrue(item.name.contains("Butter"))
+        assertTrue(item.name.contains("Pepper Chicken"))
+        assertEquals(30000L, parsedMisread.subtotalAmountMinor)
+        assertEquals(-9500L, parsedMisread.discountAmountMinor)
+        assertEquals(1026L, parsedMisread.taxAmountMinor)
+        assertEquals(-26L, parsedMisread.roundOffMinor)
+        assertEquals("23412", parsedMisread.receiptNumber)
+        assertEquals(
+            LocalDateTime.of(2026, 12, 10, 12, 22).atZone(ZoneId.systemDefault()).toInstant(),
+            parsedMisread.occurredAt,
+        )
+        assertEquals(21500L, parsedMisread.totalAmountMinor)
+
+        val accurateTotalLines = swiggyBaseLines + listOf(
+            OcrLine("Grand Totai", left = 40, top = 598, right = 210, bottom = 622),
+            OcrLine("215.00", left = 420, top = 599, right = 500, bottom = 623),
+        )
+        val parsedAccurate = ReceiptParser.parseOcrLines(accurateTotalLines, currencyCode = "INR")
+        assertEquals(21500L, parsedAccurate.totalAmountMinor)
+    }
+
+    @Test
+    fun `parses wrapped item with numbers on following line and numbers on first line`() {
+        val pendingNamePath = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("Spice Box", left = 20, top = 20, right = 200, bottom = 60),
+                OcrLine("ITEM QTY PRICE AMOUNT", left = 20, top = 80, right = 420, bottom = 100),
+                OcrLine("Butter Garlic", left = 20, top = 110, right = 180, bottom = 130),
+                OcrLine("Pepper Chicken", left = 20, top = 135, right = 200, bottom = 155),
+                OcrLine("1 300.00 300.00", left = 240, top = 160, right = 420, bottom = 180),
+                OcrLine("TOTAL 300.00", left = 20, top = 200, right = 220, bottom = 220),
+            ),
+        )
+        assertEquals(
+            listOf(
+                ReceiptLineItem(
+                    name = "Butter Garlic Pepper Chicken",
+                    quantity = 1,
+                    amountMinor = 30000L,
+                ),
+            ),
+            pendingNamePath.items,
+        )
+
+        val appendPathNumbersOnlyFirstRow = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("Spice Box", left = 20, top = 20, right = 200, bottom = 60),
+                OcrLine("ITEM QTY PRICE AMOUNT", left = 20, top = 80, right = 420, bottom = 100),
+                OcrLine("1 300.00 300.00", left = 240, top = 110, right = 420, bottom = 130),
+                OcrLine("Butter Garlic", left = 20, top = 135, right = 180, bottom = 155),
+                OcrLine("Pepper Chicken", left = 20, top = 160, right = 200, bottom = 180),
+                OcrLine("TOTAL 300.00", left = 20, top = 200, right = 220, bottom = 220),
+            ),
+        )
+        assertEquals(
+            listOf(
+                ReceiptLineItem(
+                    name = "Butter Garlic Pepper Chicken",
+                    quantity = 1,
+                    amountMinor = 30000L,
+                ),
+            ),
+            appendPathNumbersOnlyFirstRow.items,
+        )
+    }
+
+    @Test
+    fun `supports 2-line lookahead for split labels, fuzzy TOTAI, ONLINE payment, and signed round-off`() {
+        val rawText = """
+            Biryani House
+            Sub T0tal
+            300.00
+            Discount
+            -95.00
+            CGST@2.5 2.5%
+            SGST@2.5 2.5%
+            5.13
+            5.13
+            Round-Off
+            0.26
+            Grand Totai
+            215.52
+            Paid Online
+        """.trimIndent()
+
+        val parsed = ReceiptParser.parse(rawText)
+
+        assertEquals(30000L, parsed.subtotalAmountMinor)
+        assertEquals(-9500L, parsed.discountAmountMinor)
+        assertEquals(1026L, parsed.taxAmountMinor)
+        assertEquals(26L, parsed.roundOffMinor)
+        assertEquals(21552L, parsed.totalAmountMinor)
+        assertEquals("Online", parsed.paymentMethod)
+
+        val fuzzyRoundOffIgnored = ReceiptParser.parse("Shop\nRGIND OFF -0.50\nTOTAL 100.00")
+        assertNull(fuzzyRoundOffIgnored.roundOffMinor)
+    }
+
+    @Test
+    fun `detects online payment before card and cash rules and respects integer price token`() {
+        val onlineBeforeCard = ReceiptParser.parse("Cafe\nOnline Card Payment\nTOTAL 50.00")
+        assertEquals("Online", onlineBeforeCard.paymentMethod)
+
+        val upiBeatsOnline = ReceiptParser.parse("Cafe\nOnline UPI Payment\nTOTAL 50.00")
+        assertEquals("UPI", upiBeatsOnline.paymentMethod)
+
+        val integerPrice = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("Cafe", 10, 10, 100, 40),
+                OcrLine("ITEM QTY PRICE AMOUNT", 10, 50, 300, 70),
+                OcrLine("Paneer Tikka 2 150 300.00", 10, 80, 300, 100),
+                OcrLine("TOTAL 300.00", 10, 120, 200, 140),
+            ),
+        )
+        assertEquals(
+            listOf(ReceiptLineItem("Paneer Tikka", quantity = 2, amountMinor = 30000L)),
+            integerPrice.items,
+        )
+    }
+
+    @Test
+    fun `fallback single OcrLine with newlines preserves multi-line structure and reconciliation checks boundaries`() {
+        val multilineFallback = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine(
+                    text = "Donebiryani Mane\nButter Chicken 300.00\nSub Total 300.00\nDiscount -95.00\nGrand Totai 15.00",
+                    left = 0,
+                    top = 0,
+                    right = 0,
+                    bottom = 0,
+                ),
+            ),
+        )
+        assertEquals("Donebiryani Mane", multilineFallback.merchant)
+        assertEquals(20500L, multilineFallback.totalAmountMinor)
+
+        // When labelled total >= computed / 2, keep labelled total
+        val keepsReasonableLabel = ReceiptParser.parse(
+            "Shop\nSub Total 300.00\nDiscount -95.00\nTotal 190.00",
+        )
+        assertEquals(19000L, keepsReasonableLabel.totalAmountMinor)
+
+        // Without discount or round-off, reconciliation does not overwrite labelled total
+        val noAdjustmentKeepsLabel = ReceiptParser.parse(
+            "Shop\nSub Total 300.00\nTotal 15.00",
+        )
+        assertEquals(1500L, noAdjustmentKeepsLabel.totalAmountMinor)
+    }
 }

@@ -1,8 +1,8 @@
 package com.getdownandcode.snapspend.data.receipt
 
 import android.content.Context
-import android.graphics.Rect
 import android.net.Uri
+import com.getdownandcode.snapspend.domain.receipt.OcrLine
 import com.getdownandcode.snapspend.domain.repository.ReceiptTextRecognizer
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.vision.common.InputImage
@@ -23,16 +23,17 @@ class MlKitReceiptTextRecognizer @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) : ReceiptTextRecognizer {
 
-    override suspend fun recognizeText(imagePath: String): String = withContext(Dispatchers.IO) {
-        val image = InputImage.fromFilePath(context, Uri.fromFile(File(imagePath)))
-        val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            val visionText = client.process(image).awaitResult()
-            reconstructReceiptText(visionText)
-        } finally {
-            client.close()
+    override suspend fun recognizeText(imagePath: String): List<OcrLine> =
+        withContext(Dispatchers.IO) {
+            val image = InputImage.fromFilePath(context, Uri.fromFile(File(imagePath)))
+            val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            try {
+                val visionText = client.process(image).awaitResult()
+                extractOcrLines(visionText)
+            } finally {
+                client.close()
+            }
         }
-    }
 
     private suspend fun <T> Task<T>.awaitResult(): T =
         suspendCancellableCoroutine { continuation ->
@@ -53,25 +54,30 @@ class MlKitReceiptTextRecognizer @Inject constructor(
         }
 }
 
-internal fun reconstructReceiptText(visionText: Text): String {
-    val blocks = visionText.textBlocks
-    if (blocks.isEmpty()) return visionText.text
-
-    val allBoxesPresent = blocks.all { block ->
-        block.boundingBox != null && block.lines.all { line -> line.boundingBox != null }
-    }
-    if (!allBoxesPresent) {
-        return visionText.text
-    }
-
-    val boxComparator = compareBy<Rect>({ it.top }, { it.left })
-    val reconstructed = blocks
-        .sortedWith { a, b -> boxComparator.compare(a.boundingBox, b.boundingBox) }
-        .joinToString(separator = "\n") { block ->
-            block.lines
-                .sortedWith { a, b -> boxComparator.compare(a.boundingBox, b.boundingBox) }
-                .joinToString(separator = "\n") { it.text }
+internal fun extractOcrLines(visionText: Text): List<OcrLine> {
+    val textLines = visionText.textBlocks.flatMap { it.lines }
+    if (textLines.isEmpty()) {
+        return if (visionText.text.isBlank()) {
+            emptyList()
+        } else {
+            listOf(OcrLine(text = visionText.text, left = 0, top = 0, right = 0, bottom = 0))
         }
-        .trim()
-    return reconstructed.ifBlank { visionText.text }
+    }
+
+    val result = ArrayList<OcrLine>(textLines.size)
+    for (line in textLines) {
+        val box = line.boundingBox ?: return listOf(
+            OcrLine(text = visionText.text, left = 0, top = 0, right = 0, bottom = 0),
+        )
+        result.add(
+            OcrLine(
+                text = line.text,
+                left = box.left,
+                top = box.top,
+                right = box.right,
+                bottom = box.bottom,
+            ),
+        )
+    }
+    return result
 }
