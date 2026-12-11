@@ -16,6 +16,7 @@ Room storage.
 - [x] Structured receipt details: line items, subtotal, discount, tax, tip, round-off,
       transaction/order numbers, payment method, and date
 - [x] Tap an expense to view formatted receipt details, including the original recognized text
+- [x] Edit or delete an expense from its details screen (delete asks for confirmation)
 - [x] Dashboard with all-time and this-month totals grouped by currency (never converted), plus
       recent expenses; a currency selector appears only when more than one currency is in use
 - [x] Choose the expense currency when adding an expense (default INR)
@@ -154,7 +155,7 @@ Android Studio and run the `app` configuration on an API 26+ device or emulator.
 
 JVM tests cover amount parsing and formatting, structured receipt parsing (merchant, items,
 tax/totals, identifiers, dates, geometry row reconstruction, total reconciliation), dashboard
-totals by currency, currency selection, and add-expense/scan/details validation. Compose UI
+totals by currency, currency selection, and add/edit/delete/scan/details validation. Compose UI
 tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
 lists, form input, validation, scan/upload permission/capture/review states, and the expense details
 screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to
