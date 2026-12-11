@@ -6,6 +6,7 @@
     <string name="expense_amount_format">%1$s %2$s</string>
     <string name="add_expense_fab_cd">Add expense</string>
     <string name="add_expense_title">Add expense</string>
+    <string name="edit_expense_title">Edit expense</string>
     <string name="navigate_back_cd">Navigate back</string>
     <string name="amount_label">Amount</string>
     <string name="merchant_label">Merchant</string>
@@ -63,4 +64,8 @@
     <string name="total_this_month_label">This month</string>
     <string name="currency_format">Currency: %1$s</string>
     <string name="dashboard_empty_body">Add your first expense or scan a receipt to get started.</string>
+    <string name="delete_expense_button">Delete expense</string>
+    <string name="delete_expense_confirm_title">Delete this expense?</string>
+    <string name="delete_expense_confirm_body">This will permanently remove this expense and its receipt details.</string>
+    <string name="cancel_button">Cancel</string>
 </resources>

@@ -13,6 +13,7 @@ data class AddExpenseUiState(
     val noteInput: String = "",
     val currencyCode: String = DEFAULT_CURRENCY_CODE,
     val expenseDate: Instant? = null,
+    val isEditMode: Boolean = false,
     val amountError: AmountValidationError? = null,
     val isMerchantError: Boolean = false,
     val isSaving: Boolean = false,

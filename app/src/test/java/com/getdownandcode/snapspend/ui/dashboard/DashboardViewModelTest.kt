@@ -159,5 +159,9 @@ class DashboardViewModelTest {
         override fun observeExpense(id: Long): Flow<Expense?> = MutableStateFlow(null)
 
         override suspend fun addExpense(expense: NewExpense): Long = 0L
+
+        override suspend fun updateExpense(expense: Expense) = Unit
+
+        override suspend fun deleteExpense(id: Long) = Unit
     }
 }

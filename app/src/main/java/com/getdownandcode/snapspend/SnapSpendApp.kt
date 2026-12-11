@@ -115,6 +115,26 @@ fun SnapSpendApp(
             )
         }
         composable(
+            route = SnapSpendDestinations.EDIT_EXPENSE_ROUTE,
+            arguments = listOf(
+                navArgument(SnapSpendDestinations.EXPENSE_ID_ARG) {
+                    type = NavType.LongType
+                },
+            ),
+        ) { backStackEntry ->
+            val expenseId = backStackEntry.arguments
+                ?.getLong(SnapSpendDestinations.EXPENSE_ID_ARG)
+            AddExpenseRoute(
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onSaved = {
+                    navController.popBackStack()
+                },
+                editExpenseId = expenseId,
+            )
+        }
+        composable(
             route = SnapSpendDestinations.EXPENSE_DETAILS_ROUTE,
             arguments = listOf(
                 navArgument(SnapSpendDestinations.EXPENSE_ID_ARG) {
@@ -124,6 +144,14 @@ fun SnapSpendApp(
         ) {
             ExpenseDetailsRoute(
                 onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onEditClick = { expenseId ->
+                    navController.navigate(SnapSpendDestinations.editExpenseRoute(expenseId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onDeleted = {
                     navController.popBackStack()
                 },
             )

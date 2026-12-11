@@ -16,6 +16,7 @@ object ReceiptParser {
     private const val DEFAULT_CURRENCY_CODE = "INR"
     private const val MAX_ITEMS = 50
     private const val LOOKAHEAD_LINES = 2
+    private const val MERCHANT_HEADER_LINE_LIMIT = 10
 
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val DATE_REGEX = Regex("\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}")
@@ -88,7 +89,7 @@ object ReceiptParser {
         "WELCOME",
     )
 
-    private val EXCLUDED_MERCHANT_TOKENS = listOf(
+    private val NON_ITEM_METADATA_TOKENS = listOf(
         "GSTIN",
         "FSSAI",
         "LICENSE",
@@ -101,6 +102,15 @@ object ReceiptParser {
         "@",
         "%",
         "=",
+    )
+
+    private val EXCLUDED_MERCHANT_TOKENS = NON_ITEM_METADATA_TOKENS + listOf(
+        "TOTAL",
+        "SUBTOTAL",
+        "SUB TOTAL",
+        "QTY",
+        "GRAND",
+        "DISCOUNT",
     )
 
     private val EXCLUDED_TOTAL_LINE_TOKENS = listOf(
@@ -203,6 +213,7 @@ object ReceiptParser {
         effectiveFractionDigits: Int,
     ): ReceiptDetails {
         val merchantLine = logicalLines
+            .take(MERCHANT_HEADER_LINE_LIMIT)
             .filter { isValidMerchantLine(it) }
             .maxByOrNull { it.height }
         val merchant = merchantLine?.text
@@ -1003,7 +1014,7 @@ object ReceiptParser {
     private fun isNonItemMetadataLine(line: ReceiptLine): Boolean {
         if (isHeaderOnlyLabel(line)) return true
         if (line.text.none { it.isLetterOrDigit() }) return true
-        if (EXCLUDED_MERCHANT_TOKENS.any { line.upper.contains(it) }) return true
+        if (NON_ITEM_METADATA_TOKENS.any { line.upper.contains(it) }) return true
         if (TRANSACTION_ID_LABELS.any { line.upper.contains(it) }) return true
         if (RECEIPT_NUMBER_LABELS.any { line.upper.contains(it) }) return true
         if (hasDateOrTimeHeader(line)) return true

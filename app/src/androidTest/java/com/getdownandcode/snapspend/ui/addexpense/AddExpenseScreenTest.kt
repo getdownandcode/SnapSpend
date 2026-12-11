@@ -237,4 +237,27 @@ class AddExpenseScreenTest {
 
         assertEquals("USD", selectedCurrency)
     }
+
+    @Test
+    fun editMode_showsEditExpenseTitle() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                AddExpenseScreen(
+                    uiState = AddExpenseUiState(isEditMode = true),
+                    onBackClick = {},
+                    onAmountChange = {},
+                    onMerchantChange = {},
+                    onNoteChange = {},
+                    onCurrencyChange = {},
+                    onSaveClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.edit_expense_title))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.add_expense_title))
+            .assertDoesNotExist()
+    }
 }

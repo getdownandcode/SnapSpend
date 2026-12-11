@@ -67,12 +67,41 @@ fun ExpenseWithReceipt.toDomain(): Expense {
     return expense.toDomain().copy(receipt = domainReceipt)
 }
 
-fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = ExpenseEntity(
+private fun buildExpenseEntity(
+    id: Long,
+    amountMinor: Long,
+    currencyCode: String,
+    merchant: String,
+    note: String?,
+    occurredAt: Instant,
+    createdAtEpochMillis: Long,
+): ExpenseEntity = ExpenseEntity(
+    id = id,
     amountMinor = amountMinor,
     currencyCode = sanitizeCurrencyCode(currencyCode),
     merchant = merchant.trim(),
     note = note?.trim()?.takeIf { it.isNotEmpty() },
     occurredAtEpochMillis = occurredAt.toEpochMilli(),
+    createdAtEpochMillis = createdAtEpochMillis,
+)
+
+fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = buildExpenseEntity(
+    id = 0L,
+    amountMinor = amountMinor,
+    currencyCode = currencyCode,
+    merchant = merchant,
+    note = note,
+    occurredAt = occurredAt,
+    createdAtEpochMillis = createdAtEpochMillis,
+)
+
+fun Expense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = buildExpenseEntity(
+    id = id,
+    amountMinor = amountMinor,
+    currencyCode = currencyCode,
+    merchant = merchant,
+    note = note,
+    occurredAt = occurredAt,
     createdAtEpochMillis = createdAtEpochMillis,
 )
 

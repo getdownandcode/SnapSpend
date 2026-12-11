@@ -58,12 +58,17 @@ import java.time.format.FormatStyle
 fun AddExpenseRoute(
     onNavigateBack: () -> Unit,
     onSaved: () -> Unit,
+    editExpenseId: Long? = null,
     viewModel: AddExpenseViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        viewModel.consumePendingReceipt()
+    LaunchedEffect(editExpenseId) {
+        if (editExpenseId != null) {
+            viewModel.onEditExpenseStarted(editExpenseId)
+        } else {
+            viewModel.consumePendingReceipt()
+        }
     }
 
     LaunchedEffect(uiState.navigateBack) {
@@ -102,7 +107,17 @@ fun AddExpenseScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text(text = stringResource(R.string.add_expense_title)) },
+                title = {
+                    Text(
+                        text = stringResource(
+                            if (uiState.isEditMode) {
+                                R.string.edit_expense_title
+                            } else {
+                                R.string.add_expense_title
+                            },
+                        ),
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
