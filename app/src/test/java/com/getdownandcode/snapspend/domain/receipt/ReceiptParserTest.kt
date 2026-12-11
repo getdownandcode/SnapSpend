@@ -674,4 +674,56 @@ class ReceiptParserTest {
         )
         assertEquals(1500L, noAdjustmentKeepsLabel.totalAmountMinor)
     }
+
+    @Test
+    fun `merchant restricts candidates to first 10 logical lines and excludes summary tokens`() {
+        val afterHeaderTallSummary = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("TAX INVOICE", left = 150, top = 10, right = 350, bottom = 30),
+                OcrLine("Donebiryani Mane", left = 40, top = 40, right = 380, bottom = 80),
+                OcrLine("10/12/2026 12:22", left = 40, top = 90, right = 240, bottom = 110),
+                OcrLine("Order No: 23412", left = 40, top = 120, right = 220, bottom = 140),
+                OcrLine("Item Qty Price Amount", left = 40, top = 150, right = 450, bottom = 170),
+                OcrLine("Butter Chicken 1 300.00 300.00", left = 40, top = 180, right = 450, bottom = 200),
+                OcrLine("Garlic Naan 2 40.00 80.00", left = 40, top = 210, right = 450, bottom = 230),
+                OcrLine("Lassi 1 60.00 60.00", left = 40, top = 240, right = 450, bottom = 260),
+                OcrLine("Raita 1 30.00 30.00", left = 40, top = 270, right = 450, bottom = 290),
+                OcrLine("Sub Total 470.00", left = 40, top = 300, right = 450, bottom = 320),
+                // Line 11+: tall summary-like row and tall non-summary row outside first 10 lines
+                OcrLine("Total Qty: 5 Total Sub 470.00", left = 40, top = 340, right = 450, bottom = 430),
+                OcrLine("Thank You Visit Again Soon", left = 40, top = 440, right = 450, bottom = 530),
+            ),
+        )
+        assertEquals("Donebiryani Mane", afterHeaderTallSummary.merchant)
+
+        val tallSummaryInsideHeaderExcluded = ReceiptParser.parseOcrLines(
+            listOf(
+                OcrLine("TAX INVOICE", left = 150, top = 10, right = 350, bottom = 30),
+                OcrLine("Donebiryani Mane", left = 40, top = 40, right = 380, bottom = 80),
+                OcrLine("Total Qty: 1 Total Sub 300.00", left = 40, top = 100, right = 450, bottom = 190),
+                OcrLine("Subtotal 300.00", left = 40, top = 200, right = 450, bottom = 290),
+                OcrLine("Sub Total 300.00", left = 40, top = 300, right = 450, bottom = 390),
+                OcrLine("Grand Summary", left = 40, top = 400, right = 450, bottom = 490),
+                OcrLine("Discount Offer", left = 40, top = 500, right = 450, bottom = 590),
+            ),
+        )
+        assertEquals("Donebiryani Mane", tallSummaryInsideHeaderExcluded.merchant)
+
+        val rawTextOnlyFirstTenLines = ReceiptParser.parse(
+            """
+            TAX INVOICE
+            10/12/2026
+            12:22
+            GSTIN: 29AABCB1234E1Z2
+            Phone: 9876543210
+            Total 100.00
+            Subtotal 90.00
+            Sub Total 90.00
+            Qty 1
+            Discount 10.00
+            Late Merchant On Line Eleven
+            """.trimIndent(),
+        )
+        assertNull(rawTextOnlyFirstTenLines.merchant)
+    }
 }

@@ -33,4 +33,20 @@ class RoomExpenseRepository @Inject constructor(
             expenseDao.insert(expenseEntity)
         }
     }
+
+    override suspend fun updateExpense(expense: Expense) {
+        val createdAtEpochMillis = expenseDao.createdAtById(expense.id) ?: Instant.now().toEpochMilli()
+        val expenseEntity = expense.toEntity(createdAtEpochMillis = createdAtEpochMillis)
+        val receiptEntity = expense.receipt
+            ?.copy(totalAmountMinor = expense.amountMinor)
+            ?.toEntity(expenseId = expense.id)
+        expenseDao.updateWithReceipt(
+            expense = expenseEntity,
+            receipt = receiptEntity,
+        )
+    }
+
+    override suspend fun deleteExpense(id: Long) {
+        expenseDao.deleteById(id)
+    }
 }

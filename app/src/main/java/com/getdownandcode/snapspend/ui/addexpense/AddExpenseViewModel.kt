@@ -2,6 +2,7 @@ package com.getdownandcode.snapspend.ui.addexpense
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.NewExpense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
@@ -9,6 +10,8 @@ import com.getdownandcode.snapspend.domain.money.MoneyParser
 import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
+import com.getdownandcode.snapspend.domain.usecase.ObserveExpenseUseCase
+import com.getdownandcode.snapspend.domain.usecase.UpdateExpenseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.Locale
@@ -17,12 +20,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class AddExpenseViewModel @Inject constructor(
     private val addExpenseUseCase: AddExpenseUseCase,
+    private val observeExpenseUseCase: ObserveExpenseUseCase,
+    private val updateExpenseUseCase: UpdateExpenseUseCase,
     private val pendingReceiptHolder: PendingReceiptHolder,
 ) : ViewModel() {
 
@@ -30,6 +36,8 @@ class AddExpenseViewModel @Inject constructor(
     val uiState: StateFlow<AddExpenseUiState> = _uiState.asStateFlow()
 
     private var pendingReceipt: ReceiptDetails? = null
+    private var editingExpense: Expense? = null
+    private var editLoadStarted: Boolean = false
 
     fun onAmountChange(value: String) {
         _uiState.update {
@@ -73,26 +81,65 @@ class AddExpenseViewModel @Inject constructor(
         }
     }
 
+    fun onEditExpenseStarted(id: Long) {
+        if (editLoadStarted) return
+        editLoadStarted = true
+        viewModelScope.launch {
+            val expense = try {
+                observeExpenseUseCase(id).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+
+            editingExpense = expense
+            prefillBlankFields(
+                amountMinor = expense.amountMinor,
+                currencyCode = expense.currencyCode,
+                merchant = expense.merchant,
+                note = expense.note,
+                occurredAt = expense.occurredAt,
+                isEditMode = true,
+            )
+        }
+    }
+
     fun consumePendingReceipt() {
+        if (_uiState.value.isEditMode || editingExpense != null || editLoadStarted) return
         val receipt = pendingReceiptHolder.consume() ?: return
         if (_uiState.value.isSaving) return
         pendingReceipt = receipt
 
-        val trimmedMerchant = receipt.merchant?.trim().orEmpty()
-        val normalizedCurrency = receipt.currencyCode
+        prefillBlankFields(
+            amountMinor = receipt.totalAmountMinor,
+            currencyCode = receipt.currencyCode,
+            merchant = receipt.merchant,
+            note = null,
+            occurredAt = receipt.occurredAt,
+            isEditMode = false,
+        )
+    }
+
+    private fun prefillBlankFields(
+        amountMinor: Long?,
+        currencyCode: String,
+        merchant: String?,
+        note: String?,
+        occurredAt: Instant?,
+        isEditMode: Boolean,
+    ) {
+        val trimmedMerchant = merchant?.trim().orEmpty()
+        val trimmedNote = note?.trim().orEmpty()
+        val normalizedCurrency = currencyCode
             .trim()
             .uppercase(Locale.ROOT)
             .takeIf { resolveFractionDigits(it) != null }
 
         _uiState.update { state ->
-            if (state.isSaving) return@update state
+            if (state.isSaving || (!isEditMode && state.isEditMode)) return@update state
 
-            val nextMerchant = if (state.merchantInput.isBlank() && trimmedMerchant.isNotEmpty()) {
-                trimmedMerchant
-            } else {
-                state.merchantInput
-            }
-            val prefillAmountMinor = receipt.totalAmountMinor?.takeIf {
+            val prefillAmountMinor = amountMinor?.takeIf {
                 it > 0L && state.amountInput.isBlank()
             }
             val effectiveCurrency = normalizedCurrency ?: state.currencyCode
@@ -106,11 +153,23 @@ class AddExpenseViewModel @Inject constructor(
             } else {
                 state.currencyCode
             }
-            val nextDate = state.expenseDate ?: receipt.occurredAt
+            val nextMerchant = if (state.merchantInput.isBlank() && trimmedMerchant.isNotEmpty()) {
+                trimmedMerchant
+            } else {
+                state.merchantInput
+            }
+            val nextNote = if (state.noteInput.isBlank() && trimmedNote.isNotEmpty()) {
+                trimmedNote
+            } else {
+                state.noteInput
+            }
+            val nextDate = state.expenseDate ?: occurredAt
 
             state.copy(
+                isEditMode = state.isEditMode || isEditMode,
                 amountInput = nextAmount,
                 merchantInput = nextMerchant,
+                noteInput = nextNote,
                 currencyCode = nextCurrency,
                 expenseDate = nextDate,
             )
@@ -149,14 +208,9 @@ class AddExpenseViewModel @Inject constructor(
         }
 
         val validAmountMinor = parsedMinor ?: return
-        val newExpense = NewExpense(
-            amountMinor = validAmountMinor,
-            currencyCode = currentState.currencyCode,
-            merchant = currentState.merchantInput.trim(),
-            note = currentState.noteInput.trim().takeIf { it.isNotEmpty() },
-            occurredAt = pendingReceipt?.occurredAt ?: currentState.expenseDate ?: Instant.now(),
-            receipt = pendingReceipt,
-        )
+        val trimmedMerchant = currentState.merchantInput.trim()
+        val trimmedNote = currentState.noteInput.trim().takeIf { it.isNotEmpty() }
+        val currentEditing = editingExpense
 
         _uiState.update {
             it.copy(
@@ -169,8 +223,33 @@ class AddExpenseViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                addExpenseUseCase(newExpense)
-                pendingReceipt = null
+                if (currentState.isEditMode && currentEditing != null) {
+                    val updatedExpense = Expense(
+                        id = currentEditing.id,
+                        amountMinor = validAmountMinor,
+                        currencyCode = currentState.currencyCode,
+                        merchant = trimmedMerchant,
+                        note = trimmedNote,
+                        occurredAt = currentState.expenseDate
+                            ?: currentEditing.receipt?.occurredAt
+                            ?: Instant.now(),
+                        receipt = currentEditing.receipt,
+                    )
+                    updateExpenseUseCase(updatedExpense)
+                } else {
+                    val newExpense = NewExpense(
+                        amountMinor = validAmountMinor,
+                        currencyCode = currentState.currencyCode,
+                        merchant = trimmedMerchant,
+                        note = trimmedNote,
+                        occurredAt = pendingReceipt?.occurredAt
+                            ?: currentState.expenseDate
+                            ?: Instant.now(),
+                        receipt = pendingReceipt,
+                    )
+                    addExpenseUseCase(newExpense)
+                    pendingReceipt = null
+                }
                 _uiState.update {
                     it.copy(
                         isSaving = false,

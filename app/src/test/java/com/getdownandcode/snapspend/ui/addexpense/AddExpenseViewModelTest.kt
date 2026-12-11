@@ -7,6 +7,8 @@ import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.repository.ExpenseRepository
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
+import com.getdownandcode.snapspend.domain.usecase.ObserveExpenseUseCase
+import com.getdownandcode.snapspend.domain.usecase.UpdateExpenseUseCase
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +43,8 @@ class AddExpenseViewModelTest {
         fakeHolder = FakePendingReceiptHolder()
         viewModel = AddExpenseViewModel(
             addExpenseUseCase = AddExpenseUseCase(fakeRepository),
+            observeExpenseUseCase = ObserveExpenseUseCase(fakeRepository),
+            updateExpenseUseCase = UpdateExpenseUseCase(fakeRepository),
             pendingReceiptHolder = fakeHolder,
         )
     }
@@ -324,6 +328,181 @@ class AddExpenseViewModelTest {
             assertFalse(state.saveFailed)
         }
 
+    @Test
+    fun `onEditExpenseStarted prefills blank fields with formatted amount and sets edit mode`() =
+        runTest(testDispatcher) {
+            val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+            val receipt = sampleReceipt(totalAmountMinor = 125050L, currencyCode = "USD", occurredAt = occurredAt)
+            fakeRepository.observedExpenses[42L] = MutableStateFlow(
+                Expense(
+                    id = 42L,
+                    amountMinor = 125050L,
+                    currencyCode = "USD",
+                    merchant = "Donebiryani Mane",
+                    note = "Lunch order",
+                    occurredAt = occurredAt,
+                    receipt = receipt,
+                ),
+            )
+
+            viewModel.onEditExpenseStarted(42L)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.isEditMode)
+            assertEquals("1,250.50", state.amountInput)
+            assertEquals("Donebiryani Mane", state.merchantInput)
+            assertEquals("Lunch order", state.noteInput)
+            assertEquals("USD", state.currencyCode)
+            assertEquals(occurredAt, state.expenseDate)
+        }
+
+    @Test
+    fun `onEditExpenseStarted only prefills still-blank fields and leaves non-blank input intact`() =
+        runTest(testDispatcher) {
+            val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+            fakeRepository.observedExpenses[7L] = MutableStateFlow(
+                Expense(
+                    id = 7L,
+                    amountMinor = 21500L,
+                    currencyCode = "INR",
+                    merchant = "Donebiryani Mane",
+                    note = "Original note",
+                    occurredAt = occurredAt,
+                    receipt = null,
+                ),
+            )
+            viewModel.onAmountChange("300.00")
+            viewModel.onMerchantChange("Typed Merchant")
+
+            viewModel.onEditExpenseStarted(7L)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.isEditMode)
+            assertEquals("300.00", state.amountInput)
+            assertEquals("Typed Merchant", state.merchantInput)
+            assertEquals("Original note", state.noteInput)
+            assertEquals("INR", state.currencyCode)
+            assertEquals(occurredAt, state.expenseDate)
+        }
+
+    @Test
+    fun `onEditExpenseStarted leaves form as normal add when expense is null`() =
+        runTest(testDispatcher) {
+            fakeRepository.observedExpenses[99L] = MutableStateFlow(null)
+
+            viewModel.onEditExpenseStarted(99L)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isEditMode)
+            assertEquals("", state.amountInput)
+            assertEquals("", state.merchantInput)
+            assertEquals("", state.noteInput)
+            assertNull(state.expenseDate)
+        }
+
+    @Test
+    fun `edit save updates expense with same id and attached receipt without calling add`() =
+        runTest(testDispatcher) {
+            val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+            val receipt = sampleReceipt(totalAmountMinor = 21500L, currencyCode = "INR", occurredAt = occurredAt)
+            fakeRepository.observedExpenses[12L] = MutableStateFlow(
+                Expense(
+                    id = 12L,
+                    amountMinor = 21500L,
+                    currencyCode = "INR",
+                    merchant = "Wrong Merchant",
+                    note = "Initial",
+                    occurredAt = occurredAt,
+                    receipt = receipt,
+                ),
+            )
+
+            viewModel.onEditExpenseStarted(12L)
+            advanceUntilIdle()
+
+            viewModel.onAmountChange("250.00")
+            viewModel.onMerchantChange("  Donebiryani Mane  ")
+            viewModel.onNoteChange("  Corrected  ")
+            viewModel.onSaveClick()
+            advanceUntilIdle()
+
+            assertTrue(fakeRepository.savedExpenses.isEmpty())
+            assertEquals(1, fakeRepository.updatedExpenses.size)
+            val updated = fakeRepository.updatedExpenses.single()
+            assertEquals(12L, updated.id)
+            assertEquals(25000L, updated.amountMinor)
+            assertEquals("INR", updated.currencyCode)
+            assertEquals("Donebiryani Mane", updated.merchant)
+            assertEquals("Corrected", updated.note)
+            assertEquals(occurredAt, updated.occurredAt)
+            assertEquals(receipt, updated.receipt)
+            assertTrue(viewModel.uiState.value.navigateBack)
+        }
+
+    @Test
+    fun `invalid edit save sets validation error and does not update or navigate`() =
+        runTest(testDispatcher) {
+            val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+            fakeRepository.observedExpenses[5L] = MutableStateFlow(
+                Expense(
+                    id = 5L,
+                    amountMinor = 21500L,
+                    currencyCode = "INR",
+                    merchant = "Cafe",
+                    note = null,
+                    occurredAt = occurredAt,
+                ),
+            )
+
+            viewModel.onEditExpenseStarted(5L)
+            advanceUntilIdle()
+
+            viewModel.onAmountChange("0.00")
+            viewModel.onMerchantChange("  ")
+            viewModel.onSaveClick()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(AmountValidationError.INVALID, state.amountError)
+            assertTrue(state.isMerchantError)
+            assertFalse(state.navigateBack)
+            assertTrue(fakeRepository.updatedExpenses.isEmpty())
+            assertTrue(fakeRepository.savedExpenses.isEmpty())
+        }
+
+    @Test
+    fun `consumePendingReceipt does not override an in-progress edit`() =
+        runTest(testDispatcher) {
+            val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+            fakeRepository.observedExpenses[8L] = MutableStateFlow(
+                Expense(
+                    id = 8L,
+                    amountMinor = 21500L,
+                    currencyCode = "INR",
+                    merchant = "Donebiryani Mane",
+                    note = "Existing",
+                    occurredAt = occurredAt,
+                ),
+            )
+            viewModel.onEditExpenseStarted(8L)
+            advanceUntilIdle()
+
+            val pending = sampleReceipt(totalAmountMinor = 99900L, currencyCode = "USD")
+            fakeHolder.set(pending)
+            viewModel.consumePendingReceipt()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.isEditMode)
+            assertEquals("215.00", state.amountInput)
+            assertEquals("Donebiryani Mane", state.merchantInput)
+            assertEquals("Existing", state.noteInput)
+            assertEquals("INR", state.currencyCode)
+            assertEquals(pending, fakeHolder.current)
+        }
+
     private fun sampleReceipt(
         totalAmountMinor: Long? = 125050L,
         currencyCode: String = " usd ",
@@ -363,12 +542,15 @@ class AddExpenseViewModelTest {
 
     private class FakeExpenseRepository : ExpenseRepository {
         val savedExpenses = mutableListOf<NewExpense>()
+        val updatedExpenses = mutableListOf<Expense>()
+        val observedExpenses = mutableMapOf<Long, MutableStateFlow<Expense?>>()
         var shouldThrow: Boolean = false
         var insertGate: CompletableDeferred<Unit>? = null
 
         override fun observeExpenses(): Flow<List<Expense>> = MutableStateFlow(emptyList())
 
-        override fun observeExpense(id: Long): Flow<Expense?> = MutableStateFlow(null)
+        override fun observeExpense(id: Long): Flow<Expense?> =
+            observedExpenses.getOrPut(id) { MutableStateFlow(null) }
 
         override suspend fun addExpense(expense: NewExpense): Long {
             insertGate?.await()
@@ -378,5 +560,15 @@ class AddExpenseViewModelTest {
             savedExpenses.add(expense)
             return savedExpenses.size.toLong()
         }
+
+        override suspend fun updateExpense(expense: Expense) {
+            insertGate?.await()
+            if (shouldThrow) {
+                throw IllegalStateException("Simulated update failure")
+            }
+            updatedExpenses.add(expense)
+        }
+
+        override suspend fun deleteExpense(id: Long) = Unit
     }
 }

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -42,5 +43,28 @@ interface ExpenseDao {
             }
         }
         return expenseId
+    }
+
+    @Update
+    suspend fun update(entity: ExpenseEntity)
+
+    @Update
+    suspend fun updateReceipt(entity: ReceiptEntity)
+
+    @Query("SELECT createdAtEpochMillis FROM expenses WHERE id = :id")
+    suspend fun createdAtById(id: Long): Long?
+
+    @Query("DELETE FROM expenses WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Transaction
+    suspend fun updateWithReceipt(
+        expense: ExpenseEntity,
+        receipt: ReceiptEntity?,
+    ) {
+        update(expense)
+        if (receipt != null) {
+            updateReceipt(receipt)
+        }
     }
 }

@@ -27,6 +27,8 @@ object SnapSpendTestTags {
     const val RECEIPT_PARSED_PREVIEW = "receipt_parsed_preview"
 
     const val EXPENSE_DETAILS_SCREEN = "expense_details_screen"
+    const val EDIT_EXPENSE_BUTTON = "edit_expense_button"
+    const val DELETE_EXPENSE_BUTTON = "delete_expense_button"
     const val RECEIPT_ITEMS_LIST = "receipt_items_list"
     const val RECEIPT_RAW_TEXT = "receipt_raw_text"
 

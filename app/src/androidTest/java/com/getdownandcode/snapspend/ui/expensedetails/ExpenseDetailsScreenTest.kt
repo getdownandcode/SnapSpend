@@ -2,9 +2,13 @@ package com.getdownandcode.snapspend.ui.expensedetails
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
@@ -14,6 +18,7 @@ import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -204,5 +209,116 @@ class ExpenseDetailsScreenTest {
         val tops = listOf(subtotalNode, discountNode, taxNode, tipNode, roundOffNode, totalNode)
             .map { it.fetchSemanticsNode().boundsInRoot.top }
         assertTrue("Expected summary rows in ascending vertical order: $tops", tops.zipWithNext().all { (a, b) -> a < b })
+    }
+
+    @Test
+    fun editButton_firesCallbackWithExpenseId() {
+        var editedId: Long? = null
+        val expense = Expense(
+            id = 42L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                    onEditClick = { editedId = it },
+                    onDeleteClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EDIT_EXPENSE_BUTTON)
+            .performScrollTo()
+            .performClick()
+
+        assertEquals(42L, editedId)
+    }
+
+    @Test
+    fun deleteButton_opensConfirmationDialog_andConfirmFiresDeleteCallback() {
+        var deleteClicks = 0
+        val expense = Expense(
+            id = 42L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                    onEditClick = {},
+                    onDeleteClick = { deleteClicks++ },
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.DELETE_EXPENSE_BUTTON)
+            .performScrollTo()
+            .performClick()
+
+        composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_title))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_body))
+            .assertIsDisplayed()
+
+        composeTestRule.onNode(
+            hasText(activity.getString(R.string.delete_expense_button)) and hasAnyAncestor(isDialog()),
+        ).performClick()
+
+        assertEquals(1, deleteClicks)
+        composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_title))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun deleteDialog_cancelDismissesWithoutFiringDeleteCallback() {
+        var deleteClicks = 0
+        val expense = Expense(
+            id = 42L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                    onEditClick = {},
+                    onDeleteClick = { deleteClicks++ },
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.DELETE_EXPENSE_BUTTON)
+            .performScrollTo()
+            .performClick()
+
+        composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_title))
+            .assertIsDisplayed()
+
+        composeTestRule.onNodeWithText(activity.getString(R.string.cancel_button))
+            .performClick()
+
+        assertEquals(0, deleteClicks)
+        composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_title))
+            .assertDoesNotExist()
     }
 }
