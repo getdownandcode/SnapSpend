@@ -1,15 +1,7 @@
 package com.getdownandcode.snapspend.ui.expensedetails
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -120,39 +112,6 @@ fun ExpenseDetailsRoute(
                 shareExportFile(context, file, "*/*")
             }
         },
-        onShareWhatsAppCsvClick = {
-            val expense = currentExpense() ?: return@ExpenseDetailsScreen
-            coroutineScope.launch {
-                val shared = withContext(Dispatchers.IO) {
-                    shareCsvToWhatsApp(context, expense)
-                }
-                if (!shared) {
-                    Toast.makeText(context, R.string.whatsapp_not_installed, Toast.LENGTH_LONG).show()
-                }
-            }
-        },
-        onSaveCsvDownloadsClick = {
-            val expense = currentExpense() ?: return@ExpenseDetailsScreen
-            coroutineScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    saveCsvToDownloads(context, expense)
-                }
-                val messageRes = when (result) {
-                    CsvDownloadsResult.SAVED -> R.string.csv_saved_message
-                    CsvDownloadsResult.UNSUPPORTED -> R.string.downloads_unsupported_message
-                    CsvDownloadsResult.FAILED -> R.string.csv_save_failed_message
-                }
-                Toast.makeText(context, messageRes, Toast.LENGTH_LONG).show()
-            }
-        },
-        onCopyCsvClick = {
-            val expense = currentExpense() ?: return@ExpenseDetailsScreen
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(
-                ClipData.newPlainText("SnapSpend receipt CSV", ReceiptCsvExporter.toCsv(expense)),
-            )
-            Toast.makeText(context, R.string.csv_copied_message, Toast.LENGTH_LONG).show()
-        },
     )
 }
 
@@ -178,54 +137,6 @@ private fun writeCsvExportFile(context: Context, expense: Expense): File {
     }
 }
 
-/** Sends the CSV straight to WhatsApp as a document; false when WhatsApp is absent. */
-private fun shareCsvToWhatsApp(context: Context, expense: Expense): Boolean {
-    val file = writeCsvExportFile(context, expense)
-    val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        file,
-    )
-    val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
-    val targetPackage = packages.firstOrNull { pkg ->
-        try {
-            context.packageManager.getPackageInfo(pkg, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-    } ?: return false
-
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        setPackage(targetPackage)
-        type = "*/*"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(intent)
-    return true
-}
-
-private enum class CsvDownloadsResult { SAVED, UNSUPPORTED, FAILED }
-
-/** Saves the CSV into the shared Downloads collection so other apps (AI chats) can attach it. */
-private fun saveCsvToDownloads(context: Context, expense: Expense): CsvDownloadsResult {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return CsvDownloadsResult.UNSUPPORTED
-    val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.Downloads.DISPLAY_NAME, "receipt-${expense.id}.csv")
-        put(MediaStore.Downloads.MIME_TYPE, "text/csv")
-        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-    }
-    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-        ?: return CsvDownloadsResult.FAILED
-    val written = resolver.openOutputStream(uri)?.use { output ->
-        output.write(ReceiptCsvExporter.toCsv(expense).toByteArray(Charsets.UTF_8))
-        true
-    } ?: false
-    return if (written) CsvDownloadsResult.SAVED else CsvDownloadsResult.FAILED
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseDetailsScreen(
@@ -236,9 +147,6 @@ fun ExpenseDetailsScreen(
     onDeleteClick: () -> Unit = {},
     onExportCsvClick: () -> Unit = {},
     onExportPdfClick: () -> Unit = {},
-    onCopyCsvClick: () -> Unit = {},
-    onShareWhatsAppCsvClick: () -> Unit = {},
-    onSaveCsvDownloadsClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -781,39 +689,6 @@ fun ExpenseDetailsScreen(
                                         .testTag(SnapSpendTestTags.EXPORT_PDF_BUTTON),
                                 ) {
                                     Text(text = stringResource(R.string.export_pdf_button))
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        showExportDialog = false
-                                        onCopyCsvClick()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(SnapSpendTestTags.COPY_CSV_BUTTON),
-                                ) {
-                                    Text(text = stringResource(R.string.copy_csv_button))
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        showExportDialog = false
-                                        onShareWhatsAppCsvClick()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(SnapSpendTestTags.SHARE_WHATSAPP_CSV_BUTTON),
-                                ) {
-                                    Text(text = stringResource(R.string.share_whatsapp_csv_button))
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        showExportDialog = false
-                                        onSaveCsvDownloadsClick()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(SnapSpendTestTags.SAVE_CSV_DOWNLOADS_BUTTON),
-                                ) {
-                                    Text(text = stringResource(R.string.save_csv_downloads_button))
                                 }
                             }
                         },

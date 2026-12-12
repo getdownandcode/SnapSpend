@@ -116,7 +116,7 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
   details — merchant, transaction, items, totals including the tax breakdown, payment, and the
   original scanned text collapsed at the bottom — and the receipt can be exported as CSV
   (a flat table: one row per line item, plain numeric amounts, ready to upload to or paste
-  into ChatGPT/Claude/Gemini/WhatsApp) or PDF through the share sheet, or copied as CSV text.
+  into ChatGPT/Claude/Gemini/WhatsApp) or PDF through the system share sheet.
 
 ### Money
 
