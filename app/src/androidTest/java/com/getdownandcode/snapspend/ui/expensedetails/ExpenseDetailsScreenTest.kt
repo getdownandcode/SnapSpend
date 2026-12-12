@@ -15,6 +15,7 @@ import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.time.Instant
@@ -52,9 +53,9 @@ class ExpenseDetailsScreenTest {
                 occurredAt = Instant.parse("2026-12-08T11:36:00Z"),
                 currencyCode = "USD",
                 items = listOf(
-                    ReceiptLineItem(name = "Club Sandwich", quantity = 2, amountMinor = 1600L),
+                    ReceiptLineItem(description = "Club Sandwich", quantityMilli = 2000L, lineTotalMinor = 1600L),
                 ),
-                rawText = rawText,
+                rawOcrText = rawText,
             ),
         )
 
@@ -78,6 +79,11 @@ class ExpenseDetailsScreenTest {
             "Club Sandwich ${activity.getString(R.string.quantity_format, 2)}",
         ).assertIsDisplayed()
         composeTestRule.onNodeWithText("TXN-55421").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(activity.getString(R.string.show_text_button))
+            .performScrollTo()
+            .performClick()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT)
             .performScrollTo()
             .assertIsDisplayed()
@@ -118,6 +124,7 @@ class ExpenseDetailsScreenTest {
         composeTestRule.onNodeWithText("Monthly pass").assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_ITEMS_LIST).assertDoesNotExist()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON).assertDoesNotExist()
         composeTestRule.onNodeWithText(activity.getString(R.string.items_title)).assertDoesNotExist()
     }
 
@@ -159,12 +166,12 @@ class ExpenseDetailsScreenTest {
                 currencyCode = "INR",
                 items = listOf(
                     ReceiptLineItem(
-                        name = "Butter Pepper Chicken",
-                        quantity = 1,
-                        amountMinor = 30000L,
+                        description = "Butter Pepper Chicken",
+                        quantityMilli = 1000L,
+                        lineTotalMinor = 30000L,
                     ),
                 ),
-                rawText = "Donebiryani Mane",
+                rawOcrText = "Donebiryani Mane",
                 discountAmountMinor = -9500L,
                 roundOffMinor = -26L,
             ),
@@ -320,5 +327,136 @@ class ExpenseDetailsScreenTest {
         assertEquals(0, deleteClicks)
         composeTestRule.onNodeWithText(activity.getString(R.string.delete_expense_confirm_title))
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun receiptExpense_showsStructuredSectionsAndCollapsedScannedText() {
+        val expense = Expense(
+            id = 5L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+            receipt = ReceiptDetails(
+                merchant = "Donebiryani Mane",
+                merchantAddress = "12 MG Road",
+                merchantPhone = "9876543210",
+                merchantTaxId = "29AABCB1234E1Z2",
+                totalAmountMinor = 21500L,
+                subtotalAmountMinor = 30000L,
+                discountAmountMinor = -9500L,
+                serviceChargeAmountMinor = 500L,
+                taxAmountMinor = 1026L,
+                roundOffMinor = -26L,
+                transactionId = "TXN-9",
+                orderNumber = "ORD-9",
+                receiptNumber = "23412",
+                tableNumber = "T4",
+                cashier = "Asha",
+                paymentMethod = "Card",
+                cardLast4 = "1234",
+                amountTenderedMinor = 22000L,
+                changeGivenMinor = 500L,
+                occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+                currencyCode = "INR",
+                items = listOf(
+                    ReceiptLineItem(
+                        description = "Butter Chicken",
+                        quantityMilli = 1500L,
+                        unitPriceMinor = 20000L,
+                        lineTotalMinor = 30000L,
+                        discountMinor = 1000L,
+                    ),
+                ),
+                taxLines = listOf(
+                    ReceiptTaxLine(name = "CGST", rateBasisPoints = 250, amountMinor = 513L),
+                    ReceiptTaxLine(name = "SGST", rateBasisPoints = 250, amountMinor = 513L),
+                ),
+                rawOcrText = "Donebiryani Mane\nGrand Total 215.00",
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText("12 MG Road").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("9876543210").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("29AABCB1234E1Z2").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.service_charge_label))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("CGST (2.5%)").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("ORD-9").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("T4").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Asha").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("1234").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            activity.getString(R.string.currency_format, "INR"),
+        ).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT).assertDoesNotExist()
+        composeTestRule.onNodeWithText(activity.getString(R.string.show_text_button))
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText("Donebiryani Mane\nGrand Total 215.00")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun exportButton_opensDialog_andFormatButtonsFireCallbacks() {
+        var csvClicks = 0
+        var pdfClicks = 0
+        val expense = Expense(
+            id = 6L,
+            amountMinor = 21500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = null,
+            occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+            receipt = ReceiptDetails(
+                merchant = "Donebiryani Mane",
+                totalAmountMinor = 21500L,
+                occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+                currencyCode = "INR",
+                items = emptyList(),
+                rawOcrText = "Donebiryani Mane",
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                    onExportCsvClick = { csvClicks++ },
+                    onExportPdfClick = { pdfClicks++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_CSV_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, csvClicks)
+        assertEquals(0, pdfClicks)
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_PDF_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, pdfClicks)
     }
 }

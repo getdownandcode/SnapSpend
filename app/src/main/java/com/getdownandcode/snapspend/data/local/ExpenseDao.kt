@@ -29,17 +29,24 @@ interface ExpenseDao {
     @Insert
     suspend fun insertReceiptItems(items: List<ReceiptItemEntity>)
 
+    @Insert
+    suspend fun insertReceiptTaxLines(taxLines: List<TaxLineEntity>)
+
     @Transaction
     suspend fun insertWithReceipt(
         expense: ExpenseEntity,
         receipt: ReceiptEntity?,
         items: List<ReceiptItemEntity>,
+        taxLines: List<TaxLineEntity>,
     ): Long {
         val expenseId = insert(expense)
         if (receipt != null) {
             insertReceipt(receipt.copy(expenseId = expenseId))
             if (items.isNotEmpty()) {
                 insertReceiptItems(items.map { it.copy(expenseId = expenseId) })
+            }
+            if (taxLines.isNotEmpty()) {
+                insertReceiptTaxLines(taxLines.map { it.copy(expenseId = expenseId) })
             }
         }
         return expenseId

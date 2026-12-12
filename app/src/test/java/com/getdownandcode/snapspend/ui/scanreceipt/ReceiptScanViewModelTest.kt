@@ -176,44 +176,114 @@ class ReceiptScanViewModelTest {
         }
 
     @Test
-    fun `onRecognizedTextChange re-parses text and clears no text found only when non blank`() =
+    fun `draft edits update fields and recalculate totals`() =
         runTest(testDispatcher) {
-            fakeRecognizer.resultText = ""
+            fakeRecognizer.resultText = "Coffee House\nEspresso 120.00\nTOTAL 120.00"
             viewModel.onPhotoCaptured("/tmp/receipt-7.jpg")
             advanceUntilIdle()
 
-            viewModel.onRecognizedTextChange("   ")
-            assertEquals("   ", viewModel.uiState.value.recognizedText)
-            assertNull(viewModel.uiState.value.parsedReceipt)
-            assertEquals(ReceiptScanError.NO_TEXT_FOUND, viewModel.uiState.value.error)
-
-            viewModel.onRecognizedTextChange("Coffee House\nEspresso 120.00\nTOTAL 120.00")
-            assertEquals(
-                "Coffee House\nEspresso 120.00\nTOTAL 120.00",
-                viewModel.uiState.value.recognizedText,
-            )
             assertEquals("Coffee House", viewModel.uiState.value.parsedReceipt?.merchant)
             assertEquals(12000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
             assertEquals(1, viewModel.uiState.value.parsedReceipt?.items?.size)
             assertNull(viewModel.uiState.value.error)
+
+            viewModel.onMerchantChange("Coffee House Edited")
+            assertEquals("Coffee House Edited", viewModel.uiState.value.parsedReceipt?.merchant)
+
+            viewModel.onItemLineTotalChange(0, "150.00")
+            assertEquals(
+                15000L,
+                viewModel.uiState.value.parsedReceipt?.items?.firstOrNull()?.lineTotalMinor,
+            )
+            assertEquals(15000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
+            assertEquals(15000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+
+            viewModel.onGrandTotalChange("140.00")
+            assertEquals(14000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+
+            viewModel.onItemLineTotalChange(0, "160.00")
+            assertEquals(16000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
+            assertEquals(14000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
         }
 
     @Test
-    fun `prepareContinue stores parsed receipt with edited raw text in holder`() =
+    fun `prepareContinue stores edited draft with original raw OCR text in holder`() =
         runTest(testDispatcher) {
             fakeRecognizer.resultText = "Old Name\nTOTAL 100.00"
             viewModel.onPhotoCaptured("/tmp/receipt-8.jpg")
             advanceUntilIdle()
 
-            val edited = "Edited Cafe\nTea 75.00\nTOTAL 75.00"
-            viewModel.onRecognizedTextChange(edited)
+            viewModel.onMerchantChange("Edited Cafe")
             val prepared = viewModel.prepareContinue()
 
             assertNotNull(prepared)
             assertEquals("Edited Cafe", prepared?.merchant)
-            assertEquals(7500L, prepared?.totalAmountMinor)
-            assertEquals(edited, prepared?.rawText)
+            assertEquals(10000L, prepared?.totalAmountMinor)
+            assertEquals("Old Name\nTOTAL 100.00", prepared?.rawOcrText)
             assertEquals(prepared, fakeHolder.current)
+        }
+
+    @Test
+    fun `add and remove item and tax line update draft and recalculate`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultText = "Coffee House\nEspresso 120.00\nTOTAL 120.00"
+            viewModel.onPhotoCaptured("/tmp/receipt-9.jpg")
+            advanceUntilIdle()
+
+            viewModel.onAddItem()
+            var draft = viewModel.uiState.value.parsedReceipt
+            assertEquals(2, draft?.items?.size)
+            assertEquals("", draft?.items?.get(1)?.description)
+            assertEquals(1000L, draft?.items?.get(1)?.quantityMilli)
+            assertEquals(12000L, draft?.subtotalAmountMinor)
+
+            viewModel.onItemDescriptionChange(1, "Croissant")
+            viewModel.onItemLineTotalChange(1, "80.00")
+            draft = viewModel.uiState.value.parsedReceipt
+            assertEquals(20000L, draft?.subtotalAmountMinor)
+            assertEquals(20000L, draft?.totalAmountMinor)
+
+            viewModel.onRemoveItem(0)
+            draft = viewModel.uiState.value.parsedReceipt
+            assertEquals(1, draft?.items?.size)
+            assertEquals("Croissant", draft?.items?.single()?.description)
+            assertEquals(8000L, draft?.totalAmountMinor)
+
+            viewModel.onAddTaxLine()
+            draft = viewModel.uiState.value.parsedReceipt
+            assertEquals(1, draft?.taxLines?.size)
+            assertEquals(0L, draft?.taxAmountMinor)
+
+            viewModel.onTaxNameChange(0, "CGST")
+            viewModel.onTaxRateChange(0, "2.5")
+            viewModel.onTaxAmountChange(0, "10.00")
+            draft = viewModel.uiState.value.parsedReceipt
+            assertEquals("CGST", draft?.taxLines?.single()?.name)
+            assertEquals(250, draft?.taxLines?.single()?.rateBasisPoints)
+            assertEquals(1000L, draft?.taxAmountMinor)
+            assertEquals(9000L, draft?.totalAmountMinor)
+
+            viewModel.onRemoveTaxLine(0)
+            draft = viewModel.uiState.value.parsedReceipt
+            assertEquals(0, draft?.taxLines?.size)
+            assertNull(draft?.taxAmountMinor)
+            assertEquals(8000L, draft?.totalAmountMinor)
+        }
+
+    @Test
+    fun `validation issues are exposed after a mismatching edit and never block continue`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultText = "Coffee House\nEspresso 120.00\nTOTAL 120.00"
+            viewModel.onPhotoCaptured("/tmp/receipt-10.jpg")
+            advanceUntilIdle()
+
+            viewModel.onItemQuantityChange(0, "2")
+            viewModel.onItemUnitPriceChange(0, "200.00")
+            assertTrue(viewModel.uiState.value.validationIssues.isNotEmpty())
+
+            val prepared = viewModel.prepareContinue()
+            assertNotNull(prepared)
+            assertEquals(20000L, prepared?.items?.firstOrNull()?.unitPriceMinor)
         }
 
     @Test

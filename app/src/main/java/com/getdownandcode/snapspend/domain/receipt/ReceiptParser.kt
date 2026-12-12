@@ -2,6 +2,8 @@ package com.getdownandcode.snapspend.domain.receipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
+import com.getdownandcode.snapspend.domain.model.parseQuantityMilli
 import com.getdownandcode.snapspend.domain.money.MoneyParser
 import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
 import java.time.DateTimeException
@@ -23,6 +25,11 @@ object ReceiptParser {
     private val TIME_REGEX = Regex("\\d{1,2}:\\d{2}")
     private val MONEY_CANDIDATE_REGEX = Regex("\\d[\\d,]*(?:\\.\\d+)?")
     private val IDENTIFIER_TOKEN_REGEX = Regex("^[A-Za-z0-9][A-Za-z0-9-]{2,31}$")
+    private val GSTIN_REGEX = Regex("[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
+    private val PERCENT_REGEX = Regex("(\\d+(?:\\.\\d+)?)\\s*%")
+    private val CARD_LAST4_MASKED_REGEX = Regex("(?:\\*{2,}|X{2,})\\s*(\\d{4})(?!\\d)", RegexOption.IGNORE_CASE)
+    private val CARD_LAST4_AT_END_REGEX = Regex("(?<![0-9])(\\d{4})\\s*$")
+    private val DECIMAL_QTY_REGEX = Regex("^\\d{1,3}\\.\\d{1,3}$")
 
     private val TRAILING_CURRENCY_REGEX = Regex(
         "(?:\\s+(?:INR|USD|EUR|GBP|JPY|RS\\.?)|\\s*[₹$€£¥])+$",
@@ -54,7 +61,7 @@ object ReceiptParser {
     private val GRAND_TOKEN_REGEX = Regex("(?<![A-Z])GRAND(?![A-Z])")
 
     private val ISO_DATE_REGEX = Regex("\\b(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})\\b")
-    private val NUMERIC_DMY_DATE_REGEX = Regex("\\b(\\d{1,2})[-/](\\d{1,2})[-/](\\d{2}|\\d{4})\\b")
+    private val NUMERIC_DMY_DATE_REGEX = Regex("\\b(\\d{1,2})[-/,](\\d{1,2})[-/,](\\d{2}|\\d{4})\\b")
     private val MONTH_NAME_DATE_REGEX = Regex(
         "\\b(\\d{1,2})[\\s.-](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[\\s.,-]+(\\d{2}|\\d{4})\\b",
         RegexOption.IGNORE_CASE,
@@ -149,11 +156,26 @@ object ReceiptParser {
         "REF NO",
     )
 
-    private val RECEIPT_NUMBER_LABELS = listOf(
+    private val ORDER_NUMBER_LABELS = listOf(
         "ORDER NUMBER",
         "ORDER ID",
         "ORDER NO",
         "ORDER#",
+    )
+
+    private val TABLE_NUMBER_LABELS = listOf(
+        "TABLE NO",
+        "TABLE NUMBER",
+        "TABLE#",
+        "TABLE",
+    )
+
+    private val SERVICE_CHARGE_LABELS = listOf(
+        "SERVICE CHARGE",
+        "SERVICE",
+    )
+
+    private val RECEIPT_NUMBER_LABELS = listOf(
         "BILL NUMBER",
         "BILL NO",
         "BILL#",
@@ -203,7 +225,7 @@ object ReceiptParser {
         val wrappedLines = rawText.lines().map { text ->
             OcrLine(text = text, left = 0, top = 0, right = 0, bottom = 0)
         }
-        return parseOcrLines(lines = wrappedLines, currencyCode = currencyCode).copy(rawText = rawText)
+        return parseOcrLines(lines = wrappedLines, currencyCode = currencyCode).copy(rawOcrText = rawText)
     }
 
     private fun parseLogicalLines(
@@ -217,17 +239,30 @@ object ReceiptParser {
             .filter { isValidMerchantLine(it) }
             .maxByOrNull { it.height }
         val merchant = merchantLine?.text
+        val merchantIndex = merchantLine?.let { logicalLines.indexOfFirst { it === merchantLine } } ?: -1
 
         val subtotalAmountMinor = detectSubtotalAmountMinor(
             lines = logicalLines,
             currencyCode = effectiveCurrency,
             fractionDigits = effectiveFractionDigits,
         )
-        val taxAmountMinor = detectTaxAmountMinor(
+        val taxLines = detectTaxLines(
             lines = logicalLines,
             currencyCode = effectiveCurrency,
             fractionDigits = effectiveFractionDigits,
         )
+        val totalTaxOverride = detectTotalTaxOverrideAmountMinor(
+            lines = logicalLines,
+            currencyCode = effectiveCurrency,
+            fractionDigits = effectiveFractionDigits,
+        )
+        val taxAmountMinor = totalTaxOverride
+            ?: taxLines.sumOf { it.amountMinor }.takeIf { it > 0L }
+            ?: detectTaxAmountMinor(
+                lines = logicalLines,
+                currencyCode = effectiveCurrency,
+                fractionDigits = effectiveFractionDigits,
+            )
         val tipAmountMinor = detectTipAmountMinor(
             lines = logicalLines,
             currencyCode = effectiveCurrency,
@@ -252,6 +287,28 @@ object ReceiptParser {
         val receiptNumber = extractIdentifier(logicalLines, RECEIPT_NUMBER_LABELS)
         val paymentMethod = detectPaymentMethod(logicalLines)
         val occurredAt = detectOccurredAt(logicalLines)
+        val merchantAddress = detectMerchantAddress(logicalLines, merchantIndex)
+        val merchantPhone = detectMerchantPhone(logicalLines)
+        val merchantTaxId = detectMerchantTaxId(logicalLines)
+        val orderNumber = extractIdentifier(logicalLines, ORDER_NUMBER_LABELS)
+        val tableNumber = extractIdentifier(logicalLines, TABLE_NUMBER_LABELS)
+        val cashier = extractCashier(logicalLines)
+        val serviceChargeAmountMinor = detectServiceChargeAmountMinor(
+            lines = logicalLines,
+            currencyCode = effectiveCurrency,
+            fractionDigits = effectiveFractionDigits,
+        )
+        val cardLast4 = detectCardLast4(logicalLines)
+        val amountTenderedMinor = detectAmountTenderedMinor(
+            lines = logicalLines,
+            currencyCode = effectiveCurrency,
+            fractionDigits = effectiveFractionDigits,
+        )
+        val changeGivenMinor = detectChangeGivenMinor(
+            lines = logicalLines,
+            currencyCode = effectiveCurrency,
+            fractionDigits = effectiveFractionDigits,
+        )
 
         val perLineItems = extractLineItems(logicalLines, effectiveCurrency, effectiveFractionDigits)
         val sectionItems = extractSectionLineItems(
@@ -267,26 +324,133 @@ object ReceiptParser {
             subtotalAmountMinor = subtotalAmountMinor,
             items = items,
             taxAmountMinor = taxAmountMinor,
+            serviceChargeAmountMinor = serviceChargeAmountMinor,
             tipAmountMinor = tipAmountMinor,
             discountAmountMinor = discountAmountMinor,
             roundOffMinor = roundOffMinor,
         )
 
+        val confidence = mutableMapOf<String, Float>()
+        if (merchant != null) {
+            confidence["merchant"] = if ((merchantLine?.height ?: 0) > 0) 0.8f else 0.65f
+        }
+        if (totalAmountMinor != null) {
+            confidence["total"] = when {
+                labelledTotal != null && totalAmountMinor != labelledTotal -> 0.75f
+                labelledTotal != null && hasExactTotalLabelSameLine(
+                    logicalLines,
+                    effectiveCurrency,
+                ) -> 0.9f
+                labelledTotal != null && hasTotalLabelLine(logicalLines) -> 0.7f
+                else -> 0.5f
+            }
+        }
+        if (subtotalAmountMinor != null) {
+            confidence["subtotal"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
+                    SUBTOTAL_LABELS.any { line.totalLabelUpper.contains(it) }
+                }
+            ) {
+                0.9f
+            } else {
+                0.7f
+            }
+        }
+        if (taxAmountMinor != null) {
+            confidence["tax"] = when {
+                totalTaxOverride != null -> 0.9f
+                taxLines.isNotEmpty() -> 0.85f
+                else -> 0.7f
+            }
+        }
+        if (discountAmountMinor != null) {
+            confidence["discount"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
+                    line.upper.contains("DISCOUNT")
+                }
+            ) {
+                0.9f
+            } else {
+                0.7f
+            }
+        }
+        if (serviceChargeAmountMinor != null) {
+            confidence["serviceCharge"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
+                    SERVICE_CHARGE_LABELS.any { line.upper.contains(it) }
+                }
+            ) {
+                0.9f
+            } else {
+                0.7f
+            }
+        }
+        if (tipAmountMinor != null) {
+            confidence["tip"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
+                    TIP_WORD_REGEX.containsMatchIn(line.upper) || line.upper.contains("GRATUITY")
+                }
+            ) {
+                0.9f
+            } else {
+                0.7f
+            }
+        }
+        if (roundOffMinor != null) {
+            confidence["roundOff"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
+                    isRoundOffLabel(line.upper)
+                }
+            ) {
+                0.9f
+            } else {
+                0.7f
+            }
+        }
+        if (occurredAt != null) {
+            confidence["date"] = if (logicalLines.any { line ->
+                    ISO_DATE_REGEX.containsMatchIn(line.text) ||
+                        MONTH_NAME_DATE_REGEX.containsMatchIn(line.text)
+                }
+            ) {
+                0.9f
+            } else {
+                0.85f
+            }
+        }
+        if (transactionId != null) confidence["transactionId"] = 0.9f
+        if (receiptNumber != null) confidence["receiptNumber"] = 0.9f
+        if (orderNumber != null) confidence["orderNumber"] = 0.9f
+        if (paymentMethod != null) {
+            confidence["paymentMethod"] = when (paymentMethod) {
+                "Cash" -> 0.6f
+                "Card" -> 0.7f
+                else -> 0.85f
+            }
+        }
+
         return ReceiptDetails(
             merchant = merchant,
+            merchantAddress = merchantAddress,
+            merchantPhone = merchantPhone,
+            merchantTaxId = merchantTaxId,
             totalAmountMinor = totalAmountMinor,
             subtotalAmountMinor = subtotalAmountMinor,
+            discountAmountMinor = discountAmountMinor,
+            serviceChargeAmountMinor = serviceChargeAmountMinor,
             taxAmountMinor = taxAmountMinor,
             tipAmountMinor = tipAmountMinor,
+            roundOffMinor = roundOffMinor,
             transactionId = transactionId,
+            orderNumber = orderNumber,
             receiptNumber = receiptNumber,
+            tableNumber = tableNumber,
+            cashier = cashier,
             paymentMethod = paymentMethod,
+            cardLast4 = cardLast4,
+            amountTenderedMinor = amountTenderedMinor,
+            changeGivenMinor = changeGivenMinor,
             occurredAt = occurredAt,
             currencyCode = effectiveCurrency,
             items = items,
-            rawText = rawText,
-            discountAmountMinor = discountAmountMinor,
-            roundOffMinor = roundOffMinor,
+            taxLines = taxLines,
+            rawOcrText = rawText,
+            confidence = confidence,
         )
     }
 
@@ -429,6 +593,9 @@ object ReceiptParser {
             isIndividualTaxLabel(line) ||
             isRoundOffLabel(line.upper)
     }
+
+    private fun isSectionEndLine(line: ReceiptLine): Boolean =
+        isSummaryLabelLine(line) && !line.upper.contains("DISCOUNT")
 
     private fun isValidMerchantLine(line: ReceiptLine): Boolean {
         if (line.text.length !in 3..60) return false
@@ -629,6 +796,7 @@ object ReceiptParser {
         subtotalAmountMinor: Long?,
         items: List<ReceiptLineItem>,
         taxAmountMinor: Long?,
+        serviceChargeAmountMinor: Long?,
         tipAmountMinor: Long?,
         discountAmountMinor: Long?,
         roundOffMinor: Long?,
@@ -637,9 +805,10 @@ object ReceiptParser {
         val hasAdjustment = discountAmountMinor != null || roundOffMinor != null
         if (!hasBase || !hasAdjustment) return labelledTotal
 
-        val base = subtotalAmountMinor ?: items.sumOf { it.amountMinor }
+        val base = subtotalAmountMinor ?: items.sumOf { it.lineTotalMinor }
         val computed = base +
             (taxAmountMinor ?: 0L) +
+            (serviceChargeAmountMinor ?: 0L) +
             (tipAmountMinor ?: 0L) +
             (discountAmountMinor ?: 0L) +
             (roundOffMinor ?: 0L)
@@ -699,6 +868,217 @@ object ReceiptParser {
         }
         return null
     }
+
+    private fun hasSameLineLabelCandidate(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        predicate: (ReceiptLine) -> Boolean,
+    ): Boolean = lines.any { line ->
+        predicate(line) &&
+            extractCandidateMatches(line.text, currencyCode, decimalOnly = false).isNotEmpty()
+    }
+
+    private fun hasExactTotalLabelSameLine(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+    ): Boolean = lines.any { line ->
+        !line.upper.contains("TOTAI") &&
+            !line.upper.contains("T0TAL") &&
+            TOTAL_LABELS.any { label -> line.totalLabelUpper.contains(label) } &&
+            extractCandidateMatches(line.text, currencyCode, decimalOnly = false).isNotEmpty()
+    }
+
+    private fun hasTotalLabelLine(lines: List<ReceiptLine>): Boolean = lines.any { line ->
+        TOTAL_LABELS.any { label -> line.totalLabelUpper.contains(label) } ||
+            line.upper.contains("TOTAI") ||
+            line.upper.contains("T0TAL")
+    }
+
+    private fun detectMerchantAddress(lines: List<ReceiptLine>, merchantIndex: Int): String? {
+        if (merchantIndex < 0) return null
+        val addressKeywords = listOf(
+            "STREET", "ROAD", "RD.", "AVENUE", "LANE", "NAGAR", "CITY", "TOWN",
+            "DISTRICT", "PIN", "SECTOR", "MARKET", "MARG", "CHOWK",
+        )
+        val pinRegex = Regex("\\b\\d{6}\\b")
+        val parts = mutableListOf<String>()
+        var index = merchantIndex + 1
+        while (index < lines.size && parts.size < 2 && index < MERCHANT_HEADER_LINE_LIMIT) {
+            val line = lines[index]
+            val looksAddress = addressKeywords.any { line.upper.contains(it) } ||
+                pinRegex.containsMatchIn(line.text)
+            if (!looksAddress || isLabelLine(line) || hasDateOrTimeHeader(line)) break
+            parts.add(line.text)
+            index++
+        }
+        return parts.joinToString(separator = ", ").takeIf { it.isNotBlank() }
+    }
+
+    private fun detectMerchantPhone(lines: List<ReceiptLine>): String? {
+        val header = lines.take(MERCHANT_HEADER_LINE_LIMIT)
+        for (line in header) {
+            val labelEnd = listOf("PHONE", "MOBILE", "TEL", "MOB").firstNotNullOfOrNull { label ->
+                val labelIndex = line.upper.indexOf(label)
+                if (labelIndex >= 0) labelIndex + label.length else null
+            } ?: continue
+            val after = line.text.substring(labelEnd.coerceAtMost(line.text.length))
+                .trimStart(':', '-', ' ')
+            cleanedPhone(after)?.let { return it }
+        }
+        for (line in header) {
+            if (line.text.any { it.isLetter() }) continue
+            cleanedPhone(line.text)?.let { return it }
+        }
+        return null
+    }
+
+    private fun cleanedPhone(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val hasPlus = trimmed.startsWith("+")
+        val digits = trimmed.filter { it.isDigit() }
+        if (digits.length !in 10..15) return null
+        return if (hasPlus) "+$digits" else digits
+    }
+
+    private fun detectMerchantTaxId(lines: List<ReceiptLine>): String? {
+        for (line in lines) {
+            GSTIN_REGEX.find(line.upper)?.let { return it.value }
+        }
+        return extractIdentifier(lines, listOf("GSTIN", "TAX ID", "TIN", "VAT", "ABN"))
+    }
+
+    private fun extractCashier(lines: List<ReceiptLine>): String? {
+        for (line in lines) {
+            val labelIndex = line.upper.indexOf("CASHIER")
+            if (labelIndex < 0) continue
+            val after = line.text
+                .substring((labelIndex + "CASHIER".length).coerceAtMost(line.text.length))
+                .trimStart(':', '-', ' ')
+            if (after.isEmpty()) continue
+            val words = after.split(WHITESPACE_REGEX)
+                .takeWhile { token -> token.isNotEmpty() && token.all { it.isLetter() || it == '.' } }
+                .take(3)
+            if (words.isNotEmpty()) return words.joinToString(separator = " ")
+        }
+        return null
+    }
+
+    private fun detectServiceChargeAmountMinor(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        fractionDigits: Int,
+    ): Long? =
+        findMatchForMatchingLines(
+            lines = lines,
+            currencyCode = currencyCode,
+            fractionDigits = fractionDigits,
+            reversed = true,
+        ) { line ->
+            EXCLUDED_TOTAL_LINE_TOKENS.none { line.upper.contains(it) } &&
+                SERVICE_CHARGE_LABELS.any { label -> line.upper.contains(label) }
+        }?.match?.amountMinor
+
+    private fun detectTotalTaxOverrideAmountMinor(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        fractionDigits: Int,
+    ): Long? =
+        findMatchForMatchingLines(
+            lines = lines,
+            currencyCode = currencyCode,
+            fractionDigits = fractionDigits,
+            reversed = true,
+        ) { line ->
+            EXCLUDED_TOTAL_LINE_TOKENS.none { line.upper.contains(it) } &&
+                line.totalLabelUpper.contains("TOTAL TAX")
+        }?.match?.amountMinor
+
+    private fun detectTaxLines(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        fractionDigits: Int,
+    ): List<ReceiptTaxLine> {
+        val result = mutableListOf<ReceiptTaxLine>()
+        for ((index, line) in lines.withIndex()) {
+            if (EXCLUDED_TOTAL_LINE_TOKENS.any { line.upper.contains(it) }) continue
+            if (line.totalLabelUpper.contains("TOTAL TAX")) continue
+            if (!isIndividualTaxLabel(line)) continue
+            val amount = extractCandidateMatches(line.text, currencyCode, decimalOnly = false)
+                .lastOrNull()
+                ?: findLookaheadCandidate(lines, index, currencyCode, fractionDigits)?.match
+                ?: continue
+            val name = when {
+                line.upper.contains("CGST") -> "CGST"
+                line.upper.contains("SGST") -> "SGST"
+                line.upper.contains("IGST") -> "IGST"
+                line.upper.contains("VAT") -> "VAT"
+                else -> "TAX"
+            }
+            val rateBasisPoints = PERCENT_REGEX.find(line.text)
+                ?.let { parsePercentToBasisPoints(it.groupValues[1]) }
+            result.add(
+                ReceiptTaxLine(
+                    name = name,
+                    rateBasisPoints = rateBasisPoints,
+                    amountMinor = amount.amountMinor,
+                ),
+            )
+        }
+        return result
+    }
+
+    private fun parsePercentToBasisPoints(raw: String): Int? {
+        val parts = raw.split(".")
+        if (parts.size > 2) return null
+        val whole = parts[0].toIntOrNull() ?: return null
+        val fraction = if (parts.size == 2) {
+            parts[1].padEnd(2, '0').take(2)
+        } else {
+            "00"
+        }
+        val fractionValue = fraction.toIntOrNull() ?: return null
+        return whole * 100 + fractionValue
+    }
+
+    private fun detectCardLast4(lines: List<ReceiptLine>): String? {
+        for (line in lines) {
+            CARD_LAST4_MASKED_REGEX.find(line.text)?.let { return it.groupValues[1] }
+            if (line.upper.contains("CARD")) {
+                CARD_LAST4_AT_END_REGEX.find(line.text.trim())?.let { return it.groupValues[1] }
+            }
+        }
+        return null
+    }
+
+    private fun detectAmountTenderedMinor(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        fractionDigits: Int,
+    ): Long? =
+        findMatchForMatchingLines(
+            lines = lines,
+            currencyCode = currencyCode,
+            fractionDigits = fractionDigits,
+            reversed = true,
+        ) { line ->
+            listOf("AMOUNT TENDERED", "CASH TENDERED", "TENDERED", "RECEIVED")
+                .any { line.upper.contains(it) }
+        }?.match?.amountMinor
+
+    private fun detectChangeGivenMinor(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        fractionDigits: Int,
+    ): Long? =
+        findMatchForMatchingLines(
+            lines = lines,
+            currencyCode = currencyCode,
+            fractionDigits = fractionDigits,
+            reversed = true,
+        ) { line ->
+            line.upper.contains("CHANGE")
+        }?.match?.amountMinor
 
     private fun extractIdentifier(
         lines: List<ReceiptLine>,
@@ -769,14 +1149,21 @@ object ReceiptParser {
                 .trimEnd('-', ':', ',', ' ')
             if (rawNamePart.isEmpty()) continue
 
-            val (name, quantity) = extractNameAndQuantity(rawNamePart)
+            val (nameWithoutPrice, unitPriceMinor) = stripOptionalTrailingPriceToken(
+                prefix = rawNamePart,
+                amountMinor = lastMatch.amountMinor,
+                currencyCode = currencyCode,
+                fractionDigits = fractionDigits,
+            )
+            val (name, quantityMilli) = extractNameAndQuantity(nameWithoutPrice)
             if (!isValidItemName(name)) continue
 
             items.add(
                 ReceiptLineItem(
-                    name = name,
-                    quantity = quantity,
-                    amountMinor = lastMatch.amountMinor,
+                    description = name,
+                    quantityMilli = quantityMilli,
+                    unitPriceMinor = unitPriceMinor,
+                    lineTotalMinor = lastMatch.amountMinor,
                 ),
             )
         }
@@ -797,7 +1184,7 @@ object ReceiptParser {
         if (qtyAmountHeaderIndex >= 0) {
             startIndex = qtyAmountHeaderIndex + 1
             endIndex = (startIndex until lines.size)
-                .firstOrNull { isSummaryLabelLine(lines[it]) }
+                .firstOrNull { isSectionEndLine(lines[it]) }
                 ?: lines.size
         } else {
             val merchantIndex = if (merchantLine != null) {
@@ -807,7 +1194,7 @@ object ReceiptParser {
             }
             val afterMerchant = merchantIndex + 1
             endIndex = (afterMerchant until lines.size)
-                .firstOrNull { isSummaryLabelLine(lines[it]) }
+                .firstOrNull { isSectionEndLine(lines[it]) }
                 ?: lines.size
             val firstAmountIndex = (afterMerchant until endIndex)
                 .firstOrNull {
@@ -833,6 +1220,21 @@ object ReceiptParser {
 
         for (index in startIndex until endIndex) {
             val line = lines[index]
+            if (line.upper.contains("DISCOUNT")) {
+                val draft = currentDraft
+                val candidate = extractCandidateMatches(
+                    line.text,
+                    currencyCode,
+                    decimalOnly = false,
+                ).lastOrNull()
+                if (draft != null && candidate != null && draft.discountMinor == null) {
+                    draft.discountMinor = candidate.amountMinor
+                    finalizeDraftItem(draft)?.let { items.add(it) }
+                    currentDraft = null
+                    if (items.size >= MAX_ITEMS) break
+                    continue
+                }
+            }
             if (isExcludedItemLine(line) || isNonItemMetadataLine(line)) continue
 
             val parsedAmountLine = parseSectionAmountLine(line, currencyCode, fractionDigits)
@@ -852,7 +1254,8 @@ object ReceiptParser {
                 }
                 currentDraft = DraftSectionItem(
                     fragments = fragments,
-                    quantity = parsedAmountLine.quantity,
+                    quantityMilli = parsedAmountLine.quantityMilli,
+                    unitPriceMinor = parsedAmountLine.unitPriceMinor,
                     amountMinor = parsedAmountLine.amountMinor,
                     hadEmptyNameOnAmountLine = parsedAmountLine.namePart.isEmpty(),
                 )
@@ -877,21 +1280,23 @@ object ReceiptParser {
         if (rawJoined.isEmpty()) return null
 
         val name: String
-        val quantity: Int?
-        if (draft.quantity == null && draft.hadEmptyNameOnAmountLine) {
+        val quantityMilli: Long?
+        if (draft.quantityMilli == null && draft.hadEmptyNameOnAmountLine) {
             val (extractedName, extractedQty) = extractNameAndQuantity(rawJoined)
             name = extractedName
-            quantity = extractedQty
+            quantityMilli = extractedQty
         } else {
             name = rawJoined
-            quantity = draft.quantity
+            quantityMilli = draft.quantityMilli
         }
         if (!isValidItemName(name)) return null
 
         return ReceiptLineItem(
-            name = name,
-            quantity = quantity,
-            amountMinor = draft.amountMinor,
+            description = name,
+            quantityMilli = quantityMilli,
+            unitPriceMinor = draft.unitPriceMinor,
+            lineTotalMinor = draft.amountMinor,
+            discountMinor = draft.discountMinor,
         )
     }
 
@@ -912,17 +1317,18 @@ object ReceiptParser {
             .trim()
             .trimEnd('-', ':', ',', ' ')
 
-        remaining = stripOptionalTrailingPriceToken(
+        val (remainingWithoutPrice, unitPriceMinor) = stripOptionalTrailingPriceToken(
             prefix = remaining,
             amountMinor = lastMatch.amountMinor,
             currencyCode = currencyCode,
             fractionDigits = fractionDigits,
         )
 
-        val (namePart, quantity) = extractSectionNameAndQuantity(remaining)
+        val (namePart, quantityMilli) = extractSectionNameAndQuantity(remainingWithoutPrice)
         return ParsedSectionAmountLine(
             namePart = namePart,
-            quantity = quantity,
+            quantityMilli = quantityMilli,
+            unitPriceMinor = unitPriceMinor,
             amountMinor = lastMatch.amountMinor,
         )
     }
@@ -932,13 +1338,13 @@ object ReceiptParser {
         amountMinor: Long,
         currencyCode: String,
         fractionDigits: Int,
-    ): String {
-        if (prefix.isEmpty()) return prefix
-        val priceMatch = PRICE_AT_END_REGEX.find(prefix) ?: return prefix
+    ): Pair<String, Long?> {
+        if (prefix.isEmpty()) return prefix to null
+        val priceMatch = PRICE_AT_END_REGEX.find(prefix) ?: return prefix to null
         val priceToken = priceMatch.groupValues[2].trimEnd(',')
         val priceMinor = MoneyParser.parseToMinorUnits(priceToken, currencyCode)
             ?.takeIf { it > 0L }
-            ?: return prefix
+            ?: return prefix to null
 
         val beforePrice = prefix
             .substring(0, priceMatch.range.first)
@@ -952,7 +1358,7 @@ object ReceiptParser {
                 (fractionDigits > 0 && priceMinor == amountMinor && beforePrice.isNotEmpty())
         }
 
-        return if (isPriceToken) beforePrice else prefix
+        return if (isPriceToken) beforePrice to priceMinor else prefix to null
     }
 
     private fun hasQuantityIndicator(text: String): Boolean {
@@ -964,18 +1370,21 @@ object ReceiptParser {
         return SHORT_DIGITS_REGEX.matches(lastToken)
     }
 
-    private fun extractSectionNameAndQuantity(namePart: String): Pair<String, Int?> {
+    private fun extractSectionNameAndQuantity(namePart: String): Pair<String, Long?> {
         if (namePart.isEmpty()) return "" to null
         if (SHORT_DIGITS_REGEX.matches(namePart)) {
-            return "" to namePart.toIntOrNull()?.takeIf { it in 1..999 }
+            val qtyMilli = namePart.toLongOrNull()
+                ?.takeIf { it in 1L..999L }?.let { it * 1000L }
+            return "" to qtyMilli
         }
         val suffixXMatch = TRAILING_QTY_SUFFIX_X_REGEX.find(namePart)
         if (suffixXMatch != null) {
-            val rawQty = suffixXMatch.groupValues[1].toIntOrNull()?.takeIf { it in 1..999 }
+            val rawQtyMilli = suffixXMatch.groupValues[1].toLongOrNull()
+                ?.takeIf { it in 1L..999L }?.let { it * 1000L }
             val strippedName = namePart.substring(0, suffixXMatch.range.first)
                 .trim()
                 .trimEnd('-', ':', ',', ' ')
-            return strippedName to rawQty
+            return strippedName to rawQtyMilli
         }
         return extractNameAndQuantity(namePart)
     }
@@ -1017,6 +1426,7 @@ object ReceiptParser {
         if (NON_ITEM_METADATA_TOKENS.any { line.upper.contains(it) }) return true
         if (TRANSACTION_ID_LABELS.any { line.upper.contains(it) }) return true
         if (RECEIPT_NUMBER_LABELS.any { line.upper.contains(it) }) return true
+        if (ORDER_NUMBER_LABELS.any { line.upper.contains(it) }) return true
         if (hasDateOrTimeHeader(line)) return true
         if (line.upper.contains("PAID BY") ||
             line.upper.contains("PAID VIA") ||
@@ -1036,33 +1446,43 @@ object ReceiptParser {
         return false
     }
 
-    private fun extractNameAndQuantity(namePart: String): Pair<String, Int?> {
+    private fun extractNameAndQuantity(namePart: String): Pair<String, Long?> {
         val trailingMatch = TRAILING_QTY_REGEX.find(namePart)
         if (trailingMatch != null) {
-            val rawQty = trailingMatch.groupValues[1].toIntOrNull()?.takeIf { it in 1..999 }
+            val rawQtyMilli = trailingMatch.groupValues[1].toLongOrNull()
+                ?.takeIf { it in 1L..999L }?.let { it * 1000L }
             val strippedName = namePart.substring(0, trailingMatch.range.first)
                 .trim()
                 .trimEnd('-', ':', ',', ' ')
-            return strippedName to rawQty
+            return strippedName to rawQtyMilli
         }
 
         val leadingMatch = LEADING_QTY_REGEX.find(namePart)
         if (leadingMatch != null) {
-            val rawQty = leadingMatch.groupValues[1].toIntOrNull()?.takeIf { it in 1..999 }
+            val rawQtyMilli = leadingMatch.groupValues[1].toLongOrNull()
+                ?.takeIf { it in 1L..999L }?.let { it * 1000L }
             val strippedName = namePart.substring(leadingMatch.range.last + 1)
                 .trim()
                 .trimEnd('-', ':', ',', ' ')
-            return strippedName to rawQty
+            return strippedName to rawQtyMilli
         }
 
         val tokens = namePart.split(WHITESPACE_REGEX)
-        if (tokens.size >= 2 && SHORT_DIGITS_REGEX.matches(tokens.last())) {
-            val rawQty = tokens.last().toIntOrNull()?.takeIf { it in 1..999 }
-            val strippedName = tokens.dropLast(1)
-                .joinToString(separator = " ")
-                .trim()
-                .trimEnd('-', ':', ',', ' ')
-            return strippedName to rawQty
+        if (tokens.size >= 2) {
+            val lastToken = tokens.last()
+            val qtyMilli = when {
+                SHORT_DIGITS_REGEX.matches(lastToken) ->
+                    lastToken.toLongOrNull()?.takeIf { it in 1L..999L }?.let { it * 1000L }
+                DECIMAL_QTY_REGEX.matches(lastToken) -> parseQuantityMilli(lastToken)
+                else -> null
+            }
+            if (qtyMilli != null) {
+                val strippedName = tokens.dropLast(1)
+                    .joinToString(separator = " ")
+                    .trim()
+                    .trimEnd('-', ':', ',', ' ')
+                return strippedName to qtyMilli
+            }
         }
 
         return namePart to null
@@ -1083,9 +1503,12 @@ object ReceiptParser {
 
     private fun detectOccurredAt(lines: List<ReceiptLine>): Instant? {
         val zoneId = ZoneId.systemDefault()
-        for (line in lines) {
+        for ((index, line) in lines.withIndex()) {
             val localDate = parseDateInLine(line.text) ?: continue
-            val localTime = parseTimeInLine(line.text) ?: LocalTime.MIDNIGHT
+            val localTime = parseTimeInLine(line.text)
+                ?: lines.getOrNull(index + 1)?.let { parseTimeInLine(it.text) }
+                ?: lines.getOrNull(index - 1)?.let { parseTimeInLine(it.text) }
+                ?: LocalTime.MIDNIGHT
             return try {
                 LocalDateTime.of(localDate, localTime).atZone(zoneId).toInstant()
             } catch (_: DateTimeException) {
@@ -1221,14 +1644,18 @@ object ReceiptParser {
 
     private data class ParsedSectionAmountLine(
         val namePart: String,
-        val quantity: Int?,
+        val quantityMilli: Long?,
+        val unitPriceMinor: Long?,
         val amountMinor: Long,
     )
 
     private class DraftSectionItem(
         val fragments: MutableList<String>,
-        val quantity: Int?,
+        val quantityMilli: Long?,
+        val unitPriceMinor: Long?,
         val amountMinor: Long,
         val hadEmptyNameOnAmountLine: Boolean,
-    )
+    ) {
+        var discountMinor: Long? = null
+    }
 }

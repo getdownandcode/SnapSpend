@@ -71,10 +71,28 @@ class ExpenseDaoTest {
                 items = listOf(
                     ReceiptItemEntity(
                         expenseId = 0L,
-                        name = "Butter Garlic Pepper Chicken",
-                        quantity = 1,
-                        amountMinor = 30000L,
+                        description = "Butter Garlic Pepper Chicken",
+                        quantityMilli = 1000L,
+                        unitPriceMinor = null,
+                        lineTotalMinor = 30000L,
+                        discountMinor = null,
                         position = 0,
+                    ),
+                ),
+                taxLines = listOf(
+                    TaxLineEntity(
+                        expenseId = 0L,
+                        name = "CGST",
+                        rateBasisPoints = 250,
+                        amountMinor = 513L,
+                        position = 0,
+                    ),
+                    TaxLineEntity(
+                        expenseId = 0L,
+                        name = "SGST",
+                        rateBasisPoints = 250,
+                        amountMinor = 513L,
+                        position = 1,
                     ),
                 ),
             )
@@ -104,7 +122,9 @@ class ExpenseDaoTest {
             assertEquals(-9500L, updated.receipt?.receipt?.discountAmountMinor)
             assertEquals(-26L, updated.receipt?.receipt?.roundOffMinor)
             assertEquals(1, updated.receipt?.items?.size)
-            assertEquals("Butter Garlic Pepper Chicken", updated.receipt?.items?.single()?.name)
+            assertEquals("Butter Garlic Pepper Chicken", updated.receipt?.items?.single()?.description)
+            assertEquals(2, updated.receipt?.taxLines?.size)
+            assertEquals(513L, updated.receipt?.taxLines?.firstOrNull()?.amountMinor)
         }
 
     @Test
@@ -133,9 +153,20 @@ class ExpenseDaoTest {
             items = listOf(
                 ReceiptItemEntity(
                     expenseId = 0L,
-                    name = "Butter Pepper Chicken",
-                    quantity = 1,
-                    amountMinor = 30000L,
+                    description = "Butter Pepper Chicken",
+                    quantityMilli = 1000L,
+                    unitPriceMinor = null,
+                    lineTotalMinor = 30000L,
+                    discountMinor = null,
+                    position = 0,
+                ),
+            ),
+            taxLines = listOf(
+                TaxLineEntity(
+                    expenseId = 0L,
+                    name = "CGST",
+                    rateBasisPoints = 250,
+                    amountMinor = 513L,
                     position = 0,
                 ),
             ),
@@ -145,6 +176,7 @@ class ExpenseDaoTest {
         assertEquals(1L, queryRowCount("expenses"))
         assertEquals(1L, queryRowCount("receipts"))
         assertEquals(1L, queryRowCount("receipt_items"))
+        assertEquals(1L, queryRowCount("tax_lines"))
 
         dao.deleteById(expenseId)
 
@@ -154,6 +186,7 @@ class ExpenseDaoTest {
         assertEquals(0L, queryRowCount("expenses"))
         assertEquals(0L, queryRowCount("receipts"))
         assertEquals(0L, queryRowCount("receipt_items"))
+        assertEquals(0L, queryRowCount("tax_lines"))
     }
 
     @Test
@@ -181,12 +214,12 @@ class ExpenseDaoTest {
                         currencyCode = "INR",
                         items = listOf(
                             ReceiptLineItem(
-                                name = "Butter Pepper Chicken",
-                                quantity = 1,
-                                amountMinor = 30000L,
+                                description = "Butter Pepper Chicken",
+                                quantityMilli = 1000L,
+                                lineTotalMinor = 30000L,
                             ),
                         ),
-                        rawText = "Donebiryani Mane",
+                        rawOcrText = "Donebiryani Mane",
                         discountAmountMinor = -9500L,
                         roundOffMinor = -26L,
                     ),

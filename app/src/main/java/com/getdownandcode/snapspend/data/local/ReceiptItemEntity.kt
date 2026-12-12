@@ -21,8 +21,10 @@ data class ReceiptItemEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
     val expenseId: Long,
-    val name: String,
-    val quantity: Int?,
-    val amountMinor: Long,
+    val description: String,
+    val quantityMilli: Long?,
+    val unitPriceMinor: Long?,
+    val lineTotalMinor: Long,
+    val discountMinor: Long?,
     val position: Int,
 )

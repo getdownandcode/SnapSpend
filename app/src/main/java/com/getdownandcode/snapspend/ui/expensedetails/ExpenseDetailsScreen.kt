@@ -1,9 +1,12 @@
 package com.getdownandcode.snapspend.ui.expensedetails
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,27 +35,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.data.export.ReceiptPdfExporter
+import com.getdownandcode.snapspend.domain.export.ReceiptCsvExporter
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.formatQuantityMilli
+import com.getdownandcode.snapspend.domain.model.formatRateBasisPoints
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ExpenseDetailsRoute(
@@ -63,6 +78,8 @@ fun ExpenseDetailsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val deleted = (uiState as? ExpenseDetailsUiState.Content)?.deleted == true
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(deleted) {
         if (deleted) {
@@ -70,12 +87,50 @@ fun ExpenseDetailsRoute(
         }
     }
 
+    fun currentExpense(): Expense? = (uiState as? ExpenseDetailsUiState.Content)?.expense
+
     ExpenseDetailsScreen(
         uiState = uiState,
         onBackClick = onNavigateBack,
         onEditClick = onEditClick,
         onDeleteClick = viewModel::deleteExpense,
+        onExportCsvClick = {
+            val expense = currentExpense() ?: return@ExpenseDetailsScreen
+            coroutineScope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    File(dir, "receipt-${expense.id}.csv").apply {
+                        writeText(ReceiptCsvExporter.toCsv(expense))
+                    }
+                }
+                shareExportFile(context, file, "text/csv")
+            }
+        },
+        onExportPdfClick = {
+            val expense = currentExpense() ?: return@ExpenseDetailsScreen
+            coroutineScope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    ReceiptPdfExporter.writeToCache(context, expense)
+                }
+                shareExportFile(context, file, "application/pdf")
+            }
+        },
     )
+}
+
+private fun shareExportFile(context: Context, file: File, mimeType: String) {
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file,
+    )
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(sendIntent, context.getString(R.string.export_receipt_button))
+    context.startActivity(chooser)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +141,8 @@ fun ExpenseDetailsScreen(
     modifier: Modifier = Modifier,
     onEditClick: (Long) -> Unit = {},
     onDeleteClick: () -> Unit = {},
+    onExportCsvClick: () -> Unit = {},
+    onExportPdfClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -135,10 +192,17 @@ fun ExpenseDetailsScreen(
                 val expense = uiState.expense
                 val receipt = expense.receipt
                 var showDeleteDialog by remember { mutableStateOf(false) }
+                var showExportDialog by remember { mutableStateOf(false) }
+                var showScannedText by rememberSaveable(expense.id) { mutableStateOf(false) }
                 val locale = LocalLocale.current.platformLocale
                 val zoneId = ZoneId.systemDefault()
                 val dateFormatter = remember(locale, zoneId) {
                     DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                        .withLocale(locale)
+                        .withZone(zoneId)
+                }
+                val dateTimeFormatter = remember(locale, zoneId) {
+                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
                         .withLocale(locale)
                         .withZone(zoneId)
                 }
@@ -210,6 +274,17 @@ fun ExpenseDetailsScreen(
                         Text(text = stringResource(R.string.delete_expense_button))
                     }
 
+                    if (receipt != null) {
+                        OutlinedButton(
+                            onClick = { showExportDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON),
+                        ) {
+                            Text(text = stringResource(R.string.export_receipt_button))
+                        }
+                    }
+
                     if (!expense.note.isNullOrBlank()) {
                         DetailSectionCard(title = stringResource(R.string.note_label)) {
                             Text(
@@ -220,6 +295,32 @@ fun ExpenseDetailsScreen(
                     }
 
                     if (receipt != null) {
+                        if (receipt.merchantAddress != null ||
+                            receipt.merchantPhone != null ||
+                            receipt.merchantTaxId != null
+                        ) {
+                            DetailSectionCard(title = stringResource(R.string.merchant_label)) {
+                                receipt.merchantAddress?.let { address ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.merchant_address_label),
+                                        value = address,
+                                    )
+                                }
+                                receipt.merchantPhone?.let { phone ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.merchant_phone_label),
+                                        value = phone,
+                                    )
+                                }
+                                receipt.merchantTaxId?.let { taxId ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.merchant_tax_id_label),
+                                        value = taxId,
+                                    )
+                                }
+                            }
+                        }
+
                         if (receipt.items.isNotEmpty()) {
                             DetailSectionCard(title = stringResource(R.string.items_title)) {
                                 Column(
@@ -230,11 +331,11 @@ fun ExpenseDetailsScreen(
                                 ) {
                                     receipt.items.forEachIndexed { index, item ->
                                         val formattedItemAmount = remember(
-                                            item.amountMinor,
+                                            item.lineTotalMinor,
                                             receipt.currencyCode,
                                         ) {
                                             MoneyFormatter.formatAmount(
-                                                minorUnits = item.amountMinor,
+                                                minorUnits = item.lineTotalMinor,
                                                 currencyCode = receipt.currencyCode,
                                             )
                                         }
@@ -243,14 +344,19 @@ fun ExpenseDetailsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            val qtyText = item.quantity
-                                                ?.takeIf { it > 1 }
-                                                ?.let { stringResource(R.string.quantity_format, it) }
+                                            val qtyText = item.quantityMilli
+                                                ?.takeIf { it != 1000L }
+                                                ?.let {
+                                                    stringResource(
+                                                        R.string.quantity_format,
+                                                        formatQuantityMilli(it),
+                                                    )
+                                                }
                                             Text(
                                                 text = if (qtyText != null) {
-                                                    "${item.name} $qtyText"
+                                                    "${item.description} $qtyText"
                                                 } else {
-                                                    item.name
+                                                    item.description
                                                 },
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 modifier = Modifier.weight(1f),
@@ -264,6 +370,52 @@ fun ExpenseDetailsScreen(
                                                 style = MaterialTheme.typography.bodyMedium,
                                             )
                                         }
+                                        item.unitPriceMinor?.let { unitPrice ->
+                                            val formattedUnitPrice = remember(
+                                                unitPrice,
+                                                receipt.currencyCode,
+                                            ) {
+                                                MoneyFormatter.formatAmount(
+                                                    minorUnits = unitPrice,
+                                                    currencyCode = receipt.currencyCode,
+                                                )
+                                            }
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.item_unit_price_format,
+                                                    stringResource(
+                                                        R.string.expense_amount_format,
+                                                        receipt.currencyCode,
+                                                        formattedUnitPrice,
+                                                    ),
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        item.discountMinor?.let { itemDiscount ->
+                                            val formattedItemDiscount = remember(
+                                                itemDiscount,
+                                                receipt.currencyCode,
+                                            ) {
+                                                MoneyFormatter.formatAmount(
+                                                    minorUnits = itemDiscount,
+                                                    currencyCode = receipt.currencyCode,
+                                                )
+                                            }
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.item_discount_format,
+                                                    stringResource(
+                                                        R.string.expense_amount_format,
+                                                        receipt.currencyCode,
+                                                        formattedItemDiscount,
+                                                    ),
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         if (index < receipt.items.lastIndex) {
                                             HorizontalDivider()
                                         }
@@ -274,6 +426,7 @@ fun ExpenseDetailsScreen(
 
                         if (receipt.subtotalAmountMinor != null ||
                             receipt.discountAmountMinor != null ||
+                            receipt.serviceChargeAmountMinor != null ||
                             receipt.taxAmountMinor != null ||
                             receipt.tipAmountMinor != null ||
                             receipt.roundOffMinor != null ||
@@ -291,6 +444,13 @@ fun ExpenseDetailsScreen(
                                     AmountDetailRow(
                                         label = stringResource(R.string.discount_label),
                                         amountMinor = discount,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                                receipt.serviceChargeAmountMinor?.let { serviceCharge ->
+                                    AmountDetailRow(
+                                        label = stringResource(R.string.service_charge_label),
+                                        amountMinor = serviceCharge,
                                         currencyCode = receipt.currencyCode,
                                     )
                                 }
@@ -325,9 +485,34 @@ fun ExpenseDetailsScreen(
                             }
                         }
 
+                        if (receipt.taxLines.isNotEmpty()) {
+                            DetailSectionCard(title = stringResource(R.string.tax_breakdown_title)) {
+                                receipt.taxLines.forEach { taxLine ->
+                                    val rateText = taxLine.rateBasisPoints?.let { rate ->
+                                        stringResource(
+                                            R.string.tax_rate_format,
+                                            formatRateBasisPoints(rate),
+                                        )
+                                    }
+                                    val label = if (rateText != null) {
+                                        "${taxLine.name} ($rateText)"
+                                    } else {
+                                        taxLine.name
+                                    }
+                                    AmountDetailRow(
+                                        label = label,
+                                        amountMinor = taxLine.amountMinor,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                            }
+                        }
+
                         if (receipt.transactionId != null ||
+                            receipt.orderNumber != null ||
                             receipt.receiptNumber != null ||
-                            receipt.paymentMethod != null ||
+                            receipt.tableNumber != null ||
+                            receipt.cashier != null ||
                             receipt.occurredAt != null
                         ) {
                             DetailSectionCard(title = stringResource(R.string.details_title)) {
@@ -337,21 +522,33 @@ fun ExpenseDetailsScreen(
                                         value = txnId,
                                     )
                                 }
+                                receipt.orderNumber?.let { orderNo ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.order_number_label),
+                                        value = orderNo,
+                                    )
+                                }
                                 receipt.receiptNumber?.let { receiptNo ->
                                     LabelValueRow(
                                         label = stringResource(R.string.receipt_number_label),
                                         value = receiptNo,
                                     )
                                 }
-                                receipt.paymentMethod?.let { payment ->
+                                receipt.tableNumber?.let { table ->
                                     LabelValueRow(
-                                        label = stringResource(R.string.payment_method_label),
-                                        value = payment,
+                                        label = stringResource(R.string.table_number_label),
+                                        value = table,
+                                    )
+                                }
+                                receipt.cashier?.let { cashier ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.cashier_label),
+                                        value = cashier,
                                     )
                                 }
                                 receipt.occurredAt?.let { receiptDate ->
-                                    val formattedReceiptDate = remember(receiptDate, dateFormatter) {
-                                        dateFormatter.format(receiptDate)
+                                    val formattedReceiptDate = remember(receiptDate, dateTimeFormatter) {
+                                        dateTimeFormatter.format(receiptDate)
                                     }
                                     LabelValueRow(
                                         label = stringResource(R.string.date_label),
@@ -361,17 +558,74 @@ fun ExpenseDetailsScreen(
                             }
                         }
 
-                        if (receipt.rawText.isNotBlank()) {
-                            DetailSectionCard(title = stringResource(R.string.raw_text_title)) {
-                                SelectionContainer {
-                                    Text(
-                                        text = receipt.rawText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag(SnapSpendTestTags.RECEIPT_RAW_TEXT),
+                        if (receipt.paymentMethod != null ||
+                            receipt.cardLast4 != null ||
+                            receipt.amountTenderedMinor != null ||
+                            receipt.changeGivenMinor != null
+                        ) {
+                            DetailSectionCard(title = stringResource(R.string.payment_title)) {
+                                receipt.paymentMethod?.let { payment ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.payment_method_label),
+                                        value = payment,
                                     )
+                                }
+                                receipt.cardLast4?.let { cardLast4 ->
+                                    LabelValueRow(
+                                        label = stringResource(R.string.card_last4_label),
+                                        value = cardLast4,
+                                    )
+                                }
+                                receipt.amountTenderedMinor?.let { tendered ->
+                                    AmountDetailRow(
+                                        label = stringResource(R.string.amount_tendered_label),
+                                        amountMinor = tendered,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                                receipt.changeGivenMinor?.let { change ->
+                                    AmountDetailRow(
+                                        label = stringResource(R.string.change_given_label),
+                                        amountMinor = change,
+                                        currencyCode = receipt.currencyCode,
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.currency_format, receipt.currencyCode),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (receipt.rawOcrText.isNotBlank()) {
+                            DetailSectionCard(title = stringResource(R.string.raw_text_title)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { showScannedText = !showScannedText }) {
+                                        Text(
+                                            text = stringResource(
+                                                if (showScannedText) {
+                                                    R.string.hide_text_button
+                                                } else {
+                                                    R.string.show_text_button
+                                                },
+                                            ),
+                                        )
+                                    }
+                                }
+                                if (showScannedText) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = receipt.rawOcrText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag(SnapSpendTestTags.RECEIPT_RAW_TEXT),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -398,6 +652,44 @@ fun ExpenseDetailsScreen(
                         },
                         dismissButton = {
                             TextButton(onClick = { showDeleteDialog = false }) {
+                                Text(text = stringResource(R.string.cancel_button))
+                            }
+                        },
+                    )
+                }
+
+                if (showExportDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showExportDialog = false },
+                        title = { Text(text = stringResource(R.string.export_receipt_button)) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        showExportDialog = false
+                                        onExportCsvClick()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(SnapSpendTestTags.EXPORT_CSV_BUTTON),
+                                ) {
+                                    Text(text = stringResource(R.string.export_csv_button))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        showExportDialog = false
+                                        onExportPdfClick()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(SnapSpendTestTags.EXPORT_PDF_BUTTON),
+                                ) {
+                                    Text(text = stringResource(R.string.export_pdf_button))
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showExportDialog = false }) {
                                 Text(text = stringResource(R.string.cancel_button))
                             }
                         },
@@ -497,12 +789,12 @@ private fun ExpenseDetailsReceiptPreview() {
                         currencyCode = "INR",
                         items = listOf(
                             ReceiptLineItem(
-                                name = "Pour Over",
-                                quantity = 2,
-                                amountMinor = 36000L,
+                                description = "Pour Over",
+                                quantityMilli = 2000L,
+                                lineTotalMinor = 36000L,
                             ),
                         ),
-                        rawText = raw,
+                        rawOcrText = raw,
                     ),
                 ),
             ),

@@ -15,7 +15,11 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["expenseId"])],
+    indices = [
+        Index(value = ["expenseId"]),
+        Index(value = ["transactionId"]),
+        Index(value = ["orderNumber"]),
+    ],
 )
 data class ReceiptEntity(
     @PrimaryKey
@@ -31,4 +35,14 @@ data class ReceiptEntity(
     val currencyCode: String,
     val discountAmountMinor: Long? = null,
     val roundOffMinor: Long? = null,
+    val merchantAddress: String? = null,
+    val merchantPhone: String? = null,
+    val merchantTaxId: String? = null,
+    val orderNumber: String? = null,
+    val tableNumber: String? = null,
+    val cashier: String? = null,
+    val serviceChargeMinor: Long? = null,
+    val cardLast4: String? = null,
+    val amountTenderedMinor: Long? = null,
+    val changeGivenMinor: Long? = null,
 )
