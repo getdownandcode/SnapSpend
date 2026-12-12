@@ -35,7 +35,6 @@ object SnapSpendTestTags {
     const val DASHBOARD_SCREEN = "dashboard_screen"
     const val CURRENCY_SELECTOR = "currency_selector"
     const val VIEW_ALL_EXPENSES_BUTTON = "view_all_expenses_button"
-    const val DASHBOARD_UPLOAD_BUTTON = "dashboard_upload_button"
     const val CURRENCY_SELECTOR_BUTTON = "currency_selector_button"
 
     fun currencyChip(code: String): String = "currency_chip_$code"
