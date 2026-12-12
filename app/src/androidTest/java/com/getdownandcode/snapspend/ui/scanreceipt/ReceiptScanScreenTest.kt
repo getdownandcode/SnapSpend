@@ -9,19 +9,25 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -593,6 +599,69 @@ class ReceiptScanScreenTest {
             .performClick()
 
         assertEquals(1, uploadClicks)
+    }
+
+    @Test
+    fun readyState_placesCaptureAboveEqualFlashAndUploadRow() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(hasCameraPermission = true),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = {},
+                    onRecognizedTextChange = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val captureBounds = composeTestRule
+            .onNodeWithTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON)
+            .getUnclippedBoundsInRoot()
+        val flashBounds = composeTestRule
+            .onNodeWithTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON)
+            .getUnclippedBoundsInRoot()
+        val uploadBounds = composeTestRule
+            .onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Capture ($captureBounds) above Flash ($flashBounds)",
+            captureBounds.bottom < flashBounds.top,
+        )
+        assertTrue(
+            "Expected Capture ($captureBounds) above Upload ($uploadBounds)",
+            captureBounds.bottom < uploadBounds.top,
+        )
+        assertTrue(
+            "Expected Flash ($flashBounds) and Upload ($uploadBounds) side-by-side",
+            flashBounds.right < uploadBounds.left,
+        )
+        assertTrue(
+            "Expected Flash and Upload same row vertical alignment ($flashBounds vs $uploadBounds)",
+            abs(flashBounds.top.value - uploadBounds.top.value) <= 1f,
+        )
+        assertTrue(
+            "Expected equal widths for Flash (${flashBounds.width}) and Upload (${uploadBounds.width})",
+            abs(flashBounds.width.value - uploadBounds.width.value) <= 1f,
+        )
+        assertTrue(
+            "Expected full-width Capture (${captureBounds.width}) wider than Flash (${flashBounds.width})",
+            captureBounds.width > flashBounds.width + 16.dp,
+        )
+        assertTrue(
+            "Expected Capture height >= 52dp, got ${captureBounds.height}",
+            captureBounds.height >= 51.dp,
+        )
+        assertTrue(
+            "Expected Flash/Upload height >= 48dp, got ${flashBounds.height} / ${uploadBounds.height}",
+            flashBounds.height >= 47.dp && uploadBounds.height >= 47.dp,
+        )
     }
 
     @Test

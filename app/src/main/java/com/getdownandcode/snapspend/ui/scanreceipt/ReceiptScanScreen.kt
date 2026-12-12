@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -44,7 +44,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +82,6 @@ import kotlinx.coroutines.launch
 fun ReceiptScanRoute(
     onNavigateBack: () -> Unit,
     onUseText: () -> Unit,
-    autoPickImage: Boolean = false,
     viewModel: ReceiptScanViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -135,14 +132,6 @@ fun ReceiptScanRoute(
     ) { uri ->
         if (uri != null) {
             viewModel.onImagePicked(uri.toString())
-        }
-    }
-
-    var hasAutoPicked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(autoPickImage) {
-        if (autoPickImage && !hasAutoPicked) {
-            hasAutoPicked = true
-            pickImageLauncher.launch("image/*")
         }
     }
 
@@ -351,7 +340,7 @@ fun ReceiptScanScreen(
                             modifier = Modifier.padding(16.dp),
                         )
                     }
-                    OutlinedButton(
+                    Button(
                         onClick = onScanAgainClick,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -574,10 +563,11 @@ fun ReceiptScanScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .align(Alignment.Center)
+                            .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 40.dp)
-                            .aspectRatio(3f / 4f)
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 64.dp)
+                            .aspectRatio(0.78f)
                             .border(
                                 width = 2.dp,
                                 color = MaterialTheme.colorScheme.primary,
@@ -603,27 +593,25 @@ fun ReceiptScanScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
+                        Button(
+                            onClick = onCaptureClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON),
+                        ) {
+                            Text(text = stringResource(R.string.capture_receipt_button))
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Button(
-                                onClick = onCaptureClick,
+                            OutlinedButton(
+                                onClick = onFlashToggle,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .testTag(SnapSpendTestTags.CAPTURE_RECEIPT_BUTTON),
-                            ) {
-                                Text(text = stringResource(R.string.capture_receipt_button))
-                            }
-                            TextButton(
-                                onClick = onFlashToggle,
-                                colors = ButtonDefaults.textButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(
-                                        alpha = 0.85f,
-                                    ),
-                                ),
-                                modifier = Modifier.testTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON),
+                                    .height(48.dp)
+                                    .testTag(SnapSpendTestTags.FLASH_TOGGLE_BUTTON),
                             ) {
                                 Text(
                                     text = stringResource(
@@ -635,14 +623,12 @@ fun ReceiptScanScreen(
                                     ),
                                 )
                             }
-                            TextButton(
+                            OutlinedButton(
                                 onClick = onUploadClick,
-                                colors = ButtonDefaults.textButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surface.copy(
-                                        alpha = 0.85f,
-                                    ),
-                                ),
-                                modifier = Modifier.testTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON),
                             ) {
                                 Text(text = stringResource(R.string.upload_image_button))
                             }

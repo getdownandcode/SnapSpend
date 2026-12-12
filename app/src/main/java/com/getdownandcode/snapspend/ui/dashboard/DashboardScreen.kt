@@ -47,7 +47,6 @@ import java.time.Instant
 fun DashboardRoute(
     onAddExpenseClick: () -> Unit,
     onScanReceiptClick: () -> Unit,
-    onUploadImageClick: () -> Unit,
     onViewAllExpensesClick: () -> Unit,
     onExpenseClick: (Long) -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
@@ -58,7 +57,6 @@ fun DashboardRoute(
         uiState = uiState,
         onAddExpenseClick = onAddExpenseClick,
         onScanReceiptClick = onScanReceiptClick,
-        onUploadImageClick = onUploadImageClick,
         onViewAllExpensesClick = onViewAllExpensesClick,
         onExpenseClick = onExpenseClick,
         onCurrencySelected = viewModel::onCurrencySelected,
@@ -71,7 +69,6 @@ fun DashboardScreen(
     uiState: DashboardUiState,
     onAddExpenseClick: () -> Unit,
     onScanReceiptClick: () -> Unit,
-    onUploadImageClick: () -> Unit,
     onViewAllExpensesClick: () -> Unit,
     onExpenseClick: (Long) -> Unit,
     onCurrencySelected: (String) -> Unit,
@@ -126,12 +123,6 @@ fun DashboardScreen(
                         }
                         OutlinedButton(onClick = onScanReceiptClick) {
                             Text(text = stringResource(R.string.scan_receipt_button))
-                        }
-                        OutlinedButton(
-                            onClick = onUploadImageClick,
-                            modifier = Modifier.testTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON),
-                        ) {
-                            Text(text = stringResource(R.string.upload_image_button))
                         }
                     }
                 }
@@ -188,15 +179,6 @@ fun DashboardScreen(
                         ) {
                             Text(text = stringResource(R.string.scan_receipt_button))
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onUploadImageClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON),
-                    ) {
-                        Text(text = stringResource(R.string.upload_image_button))
                     }
 
                     Row(
@@ -308,7 +290,6 @@ private fun DashboardEmptyPreview() {
             uiState = DashboardUiState.Empty,
             onAddExpenseClick = {},
             onScanReceiptClick = {},
-            onUploadImageClick = {},
             onViewAllExpensesClick = {},
             onExpenseClick = {},
             onCurrencySelected = {},
@@ -345,7 +326,6 @@ private fun DashboardContentPreview() {
             ),
             onAddExpenseClick = {},
             onScanReceiptClick = {},
-            onUploadImageClick = {},
             onViewAllExpensesClick = {},
             onExpenseClick = {},
             onCurrencySelected = {},

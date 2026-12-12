@@ -41,11 +41,6 @@ fun SnapSpendApp(
                         launchSingleTop = true
                     }
                 },
-                onUploadImageClick = {
-                    navController.navigate(SnapSpendDestinations.scanReceiptRoute(autoPick = true)) {
-                        launchSingleTop = true
-                    }
-                },
                 onViewAllExpensesClick = {
                     navController.navigate(SnapSpendDestinations.EXPENSES_ROUTE) {
                         launchSingleTop = true
@@ -77,18 +72,7 @@ fun SnapSpendApp(
                 },
             )
         }
-        composable(
-            route = SnapSpendDestinations.SCAN_RECEIPT_ROUTE_PATTERN,
-            arguments = listOf(
-                navArgument(SnapSpendDestinations.SCAN_RECEIPT_ARG_AUTO_PICK) {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-            ),
-        ) { backStackEntry ->
-            val autoPickImage = backStackEntry.arguments
-                ?.getBoolean(SnapSpendDestinations.SCAN_RECEIPT_ARG_AUTO_PICK)
-                ?: false
+        composable(route = SnapSpendDestinations.SCAN_RECEIPT_ROUTE) {
             ReceiptScanRoute(
                 onNavigateBack = {
                     navController.popBackStack()
@@ -98,7 +82,6 @@ fun SnapSpendApp(
                         launchSingleTop = true
                     }
                 },
-                autoPickImage = autoPickImage,
             )
         }
         composable(route = SnapSpendDestinations.ADD_EXPENSE_ROUTE) {

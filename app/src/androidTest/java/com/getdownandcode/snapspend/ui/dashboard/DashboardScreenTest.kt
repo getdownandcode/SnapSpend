@@ -36,7 +36,6 @@ class DashboardScreenTest {
                     uiState = DashboardUiState.Empty,
                     onAddExpenseClick = { addClicks++ },
                     onScanReceiptClick = { scanClicks++ },
-                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -78,7 +77,6 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -117,7 +115,6 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = { selectedCurrency = it },
@@ -155,7 +152,6 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = {},
                     onViewAllExpensesClick = {},
                     onExpenseClick = { clickedExpenseId = it },
                     onCurrencySelected = {},
@@ -185,7 +181,6 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = {},
                     onViewAllExpensesClick = { viewAllClicks++ },
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -201,9 +196,7 @@ class DashboardScreenTest {
     }
 
     @Test
-    fun contentState_showsUploadButtonAndFiresCallback() {
-        var uploadClicks = 0
-
+    fun contentState_showsAddAndScanOnlyAndDoesNotShowUploadButton() {
         composeTestRule.setContent {
             SnapSpendTheme {
                 DashboardScreen(
@@ -215,7 +208,6 @@ class DashboardScreenTest {
                     ),
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = { uploadClicks++ },
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -224,25 +216,22 @@ class DashboardScreenTest {
         }
 
         val activity = composeTestRule.activity
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON)
+        composeTestRule.onNodeWithText(activity.getString(R.string.add_expense_title))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.scan_receipt_button))
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(activity.getString(R.string.upload_image_button))
-            .performClick()
-
-        assertEquals(1, uploadClicks)
+            .assertDoesNotExist()
     }
 
     @Test
-    fun emptyState_showsUploadButtonAndFiresCallback() {
-        var uploadClicks = 0
-
+    fun emptyState_doesNotShowUploadButton() {
         composeTestRule.setContent {
             SnapSpendTheme {
                 DashboardScreen(
                     uiState = DashboardUiState.Empty,
                     onAddExpenseClick = {},
                     onScanReceiptClick = {},
-                    onUploadImageClick = { uploadClicks++ },
                     onViewAllExpensesClick = {},
                     onExpenseClick = {},
                     onCurrencySelected = {},
@@ -251,11 +240,11 @@ class DashboardScreenTest {
         }
 
         val activity = composeTestRule.activity
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.DASHBOARD_UPLOAD_BUTTON)
+        composeTestRule.onNodeWithText(activity.getString(R.string.add_expense_title))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.scan_receipt_button))
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(activity.getString(R.string.upload_image_button))
-            .performClick()
-
-        assertEquals(1, uploadClicks)
+            .assertDoesNotExist()
     }
 }
