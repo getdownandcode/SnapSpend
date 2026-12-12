@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.domain.receipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -25,7 +26,7 @@ class ReceiptParserTest {
         assertEquals("Blue Tokai Coffee", parsed.merchant)
         assertEquals(30000L, parsed.totalAmountMinor)
         assertEquals("INR", parsed.currencyCode)
-        assertEquals(rawText, parsed.rawText)
+        assertEquals(rawText, parsed.rawOcrText)
     }
 
     @Test
@@ -202,7 +203,7 @@ class ReceiptParserTest {
         assertNull(parsed.merchant)
         assertNull(parsed.totalAmountMinor)
         assertEquals("INR", parsed.currencyCode)
-        assertEquals(rawText, parsed.rawText)
+        assertEquals(rawText, parsed.rawOcrText)
     }
 
     @Test
@@ -243,7 +244,7 @@ class ReceiptParserTest {
         assertEquals(263L, parsed.taxAmountMinor)
         assertEquals(450L, parsed.tipAmountMinor)
         assertEquals(3713L, parsed.totalAmountMinor)
-        assertEquals("ORD-4419", parsed.receiptNumber)
+        assertEquals("ORD-4419", parsed.orderNumber)
         assertEquals("Visa", parsed.paymentMethod)
         assertEquals(
             LocalDateTime.of(2017, 7, 4, 11, 36).atZone(ZoneId.systemDefault()).toInstant(),
@@ -251,9 +252,9 @@ class ReceiptParserTest {
         )
         assertEquals(
             listOf(
-                ReceiptLineItem(name = "Club Sandwich", quantity = 2, amountMinor = 1600L),
-                ReceiptLineItem(name = "Iced Tea", quantity = 2, amountMinor = 600L),
-                ReceiptLineItem(name = "Brownie", quantity = 2, amountMinor = 800L),
+                ReceiptLineItem(description = "Club Sandwich", quantityMilli = 2000L, lineTotalMinor = 1600L),
+                ReceiptLineItem(description = "Iced Tea", quantityMilli = 2000L, lineTotalMinor = 600L),
+                ReceiptLineItem(description = "Brownie", quantityMilli = 2000L, lineTotalMinor = 800L),
             ),
             parsed.items,
         )
@@ -293,8 +294,8 @@ class ReceiptParserTest {
         )
         assertEquals(
             listOf(
-                ReceiptLineItem(name = "Pour Over Coffee", quantity = 2, amountMinor = 36000L),
-                ReceiptLineItem(name = "Croissant", quantity = null, amountMinor = 14000L),
+                ReceiptLineItem(description = "Pour Over Coffee", quantityMilli = 2000L, lineTotalMinor = 36000L),
+                ReceiptLineItem(description = "Croissant", quantityMilli = null, lineTotalMinor = 14000L),
             ),
             parsed.items,
         )
@@ -336,7 +337,7 @@ class ReceiptParserTest {
 
         assertEquals(1500L, parsed.tipAmountMinor)
         assertEquals(
-            listOf(ReceiptLineItem(name = "Cold Coffee", quantity = null, amountMinor = 12000L)),
+            listOf(ReceiptLineItem(description = "Cold Coffee", quantityMilli = null, lineTotalMinor = 12000L)),
             parsed.items,
         )
     }
@@ -355,9 +356,9 @@ class ReceiptParserTest {
 
         assertEquals(
             listOf(
-                ReceiptLineItem(name = "Ramen", quantity = null, amountMinor = 950L),
-                ReceiptLineItem(name = "Gyoza 1000", quantity = null, amountMinor = 400L),
-                ReceiptLineItem(name = "Matcha", quantity = 3, amountMinor = 1200L),
+                ReceiptLineItem(description = "Ramen", quantityMilli = null, lineTotalMinor = 950L),
+                ReceiptLineItem(description = "Gyoza 1000", quantityMilli = null, lineTotalMinor = 400L),
+                ReceiptLineItem(description = "Matcha", quantityMilli = 3000L, lineTotalMinor = 1200L),
             ),
             parsed.items,
         )
@@ -435,8 +436,8 @@ class ReceiptParserTest {
 
         assertEquals(1026L, parsed.taxAmountMinor)
         assertEquals(21026L, parsed.totalAmountMinor)
-        assertTrue(parsed.rawText.contains("CGST@2.5 2.5% 5.13"))
-        assertTrue(parsed.rawText.contains("SGST@2.5 2.5% 5.13"))
+        assertTrue(parsed.rawOcrText.contains("CGST@2.5 2.5% 5.13"))
+        assertTrue(parsed.rawOcrText.contains("SGST@2.5 2.5% 5.13"))
     }
 
     @Test
@@ -451,9 +452,9 @@ class ReceiptParserTest {
 
         val parsed = ReceiptParser.parseOcrLines(lines, currencyCode = "INR")
 
-        assertEquals("Cafe Aroma\nLatte\n150.00\nTotal 150.00", parsed.rawText)
+        assertEquals("Cafe Aroma\nLatte\n150.00\nTotal 150.00", parsed.rawOcrText)
         assertEquals(
-            listOf(ReceiptLineItem(name = "Latte", quantity = null, amountMinor = 15000L)),
+            listOf(ReceiptLineItem(description = "Latte", quantityMilli = null, lineTotalMinor = 15000L)),
             parsed.items,
         )
     }
@@ -524,15 +525,23 @@ class ReceiptParserTest {
         assertEquals("Donebiryani Mane", parsedMisread.merchant)
         assertEquals(1, parsedMisread.items.size)
         val item = parsedMisread.items.single()
-        assertEquals(1, item.quantity)
-        assertEquals(30000L, item.amountMinor)
-        assertTrue(item.name.contains("Butter"))
-        assertTrue(item.name.contains("Pepper Chicken"))
+        assertEquals(1000L, item.quantityMilli)
+        assertEquals(30000L, item.unitPriceMinor)
+        assertEquals(30000L, item.lineTotalMinor)
+        assertEquals(
+            listOf(
+                ReceiptTaxLine(name = "CGST", rateBasisPoints = 250, amountMinor = 513L),
+                ReceiptTaxLine(name = "SGST", rateBasisPoints = 250, amountMinor = 513L),
+            ),
+            parsedMisread.taxLines,
+        )
+        assertTrue(item.description.contains("Butter"))
+        assertTrue(item.description.contains("Pepper Chicken"))
         assertEquals(30000L, parsedMisread.subtotalAmountMinor)
         assertEquals(-9500L, parsedMisread.discountAmountMinor)
         assertEquals(1026L, parsedMisread.taxAmountMinor)
         assertEquals(-26L, parsedMisread.roundOffMinor)
-        assertEquals("23412", parsedMisread.receiptNumber)
+        assertEquals("23412", parsedMisread.orderNumber)
         assertEquals(
             LocalDateTime.of(2026, 12, 10, 12, 22).atZone(ZoneId.systemDefault()).toInstant(),
             parsedMisread.occurredAt,
@@ -562,9 +571,10 @@ class ReceiptParserTest {
         assertEquals(
             listOf(
                 ReceiptLineItem(
-                    name = "Butter Garlic Pepper Chicken",
-                    quantity = 1,
-                    amountMinor = 30000L,
+                    description = "Butter Garlic Pepper Chicken",
+                    quantityMilli = 1000L,
+                    unitPriceMinor = 30000L,
+                    lineTotalMinor = 30000L,
                 ),
             ),
             pendingNamePath.items,
@@ -583,9 +593,10 @@ class ReceiptParserTest {
         assertEquals(
             listOf(
                 ReceiptLineItem(
-                    name = "Butter Garlic Pepper Chicken",
-                    quantity = 1,
-                    amountMinor = 30000L,
+                    description = "Butter Garlic Pepper Chicken",
+                    quantityMilli = 1000L,
+                    unitPriceMinor = 30000L,
+                    lineTotalMinor = 30000L,
                 ),
             ),
             appendPathNumbersOnlyFirstRow.items,
@@ -641,7 +652,14 @@ class ReceiptParserTest {
             ),
         )
         assertEquals(
-            listOf(ReceiptLineItem("Paneer Tikka", quantity = 2, amountMinor = 30000L)),
+            listOf(
+                ReceiptLineItem(
+                    "Paneer Tikka",
+                    quantityMilli = 2000L,
+                    unitPriceMinor = 15000L,
+                    lineTotalMinor = 30000L,
+                ),
+            ),
             integerPrice.items,
         )
     }
@@ -725,5 +743,97 @@ class ReceiptParserTest {
             """.trimIndent(),
         )
         assertNull(rawTextOnlyFirstTenLines.merchant)
+    }
+
+    @Test
+    fun `header and footer zones extract address phone gstin card tendered and change`() {
+        val parsed = ReceiptParser.parse(
+            """
+            Fresh Mart Supermarket
+            12 MG Road, Bengaluru 560001
+            Phone: +91 9876543210
+            GSTIN: 29AABCB1234E1Z2
+            Milk 1L 2 60.00 120.00
+            Bread 50.00
+            Subtotal 170.00
+            TOTAL 170.00
+            Cash Tendered 200.00
+            Change 30.00
+            Paid by Card ****1234
+            """.trimIndent(),
+        )
+
+        assertEquals("Fresh Mart Supermarket", parsed.merchant)
+        assertEquals("12 MG Road, Bengaluru 560001", parsed.merchantAddress)
+        assertEquals("+919876543210", parsed.merchantPhone)
+        assertEquals("29AABCB1234E1Z2", parsed.merchantTaxId)
+        assertEquals(17000L, parsed.totalAmountMinor)
+        assertEquals(20000L, parsed.amountTenderedMinor)
+        assertEquals(3000L, parsed.changeGivenMinor)
+        assertEquals("1234", parsed.cardLast4)
+        assertTrue(parsed.rawOcrText.contains("Fresh Mart"))
+        assertTrue(parsed.items.none { it.description.contains("Fresh Mart") })
+    }
+
+    @Test
+    fun `decimal quantity per item discount and service charge are parsed`() {
+        val parsed = ReceiptParser.parse(
+            """
+            Spice Route Restaurant
+            Basmati Rice 0.5 400.00 200.00
+            Dal Tadka 1 250.00 250.00
+            Discount 50.00
+            Subtotal 450.00
+            Service Charge 45.00
+            TOTAL 445.00
+            """.trimIndent(),
+        )
+
+        val rice = parsed.items.firstOrNull { it.description.contains("Basmati") }
+        assertEquals(500L, rice?.quantityMilli)
+        assertEquals(40000L, rice?.unitPriceMinor)
+        assertEquals(20000L, rice?.lineTotalMinor)
+        val dal = parsed.items.firstOrNull { it.description.contains("Dal") }
+        assertEquals(1000L, dal?.quantityMilli)
+        assertEquals(25000L, dal?.unitPriceMinor)
+        assertEquals(5000L, dal?.discountMinor)
+        assertEquals(45000L, parsed.subtotalAmountMinor)
+        assertEquals(4500L, parsed.serviceChargeAmountMinor)
+        assertEquals(44500L, parsed.totalAmountMinor)
+    }
+
+    @Test
+    fun `fuel receipt without tax parses item and total with no tax lines`() {
+        val parsed = ReceiptParser.parse(
+            """
+            National Highway Fuel Point
+            Petrol 5.00 82.50 412.50
+            TOTAL 412.50
+            Paid by Card ****9876
+            """.trimIndent(),
+        )
+
+        assertEquals("National Highway Fuel Point", parsed.merchant)
+        assertEquals(41250L, parsed.totalAmountMinor)
+        assertNull(parsed.taxAmountMinor)
+        assertTrue(parsed.taxLines.isEmpty())
+        assertEquals(1, parsed.items.size)
+        assertEquals(5000L, parsed.items.single().quantityMilli)
+        assertEquals("9876", parsed.cardLast4)
+    }
+
+    @Test
+    fun `confidence is high for exact total label and low for fallback total`() {
+        val exact = ReceiptParser.parse("Cafe\nCoffee 100.00\nTOTAL 100.00")
+        assertTrue(
+            "exact total confidence was ${exact.confidence["total"]}",
+            (exact.confidence["total"] ?: 0f) >= 0.9f,
+        )
+
+        val fallback = ReceiptParser.parse("Cafe\nCoffee 100.00\nTea 50.00")
+        assertTrue(
+            "fallback total was ${fallback.totalAmountMinor} confidence ${fallback.confidence["total"]}",
+            (fallback.confidence["total"] ?: 1f) <= 0.65f,
+        )
     }
 }

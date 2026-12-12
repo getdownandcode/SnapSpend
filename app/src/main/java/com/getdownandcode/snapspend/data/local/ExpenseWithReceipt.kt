@@ -10,6 +10,11 @@ data class ReceiptEntityWithItems(
         entityColumn = "expenseId",
     )
     val items: List<ReceiptItemEntity>,
+    @Relation(
+        parentColumn = "expenseId",
+        entityColumn = "expenseId",
+    )
+    val taxLines: List<TaxLineEntity>,
 )
 
 data class ExpenseWithReceipt(

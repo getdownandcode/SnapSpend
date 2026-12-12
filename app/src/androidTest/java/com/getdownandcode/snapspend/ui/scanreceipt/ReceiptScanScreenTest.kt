@@ -13,6 +13,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -23,6 +24,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationCode
+import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationIssue
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import kotlin.math.abs
@@ -54,7 +57,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -91,7 +93,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -123,7 +124,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -165,7 +165,6 @@ class ReceiptScanScreenTest {
                         isFlashOn = !isFlashOn
                     },
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -206,7 +205,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -235,7 +233,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -267,7 +264,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -284,8 +280,9 @@ class ReceiptScanScreenTest {
     }
 
     @Test
-    fun reviewStateWithNonBlankText_enablesContinueAndInvokesCallback() {
+    fun reviewStateWithParsedReceipt_enablesContinueAndInvokesCallback() {
         var continueClicks = 0
+        val raw = "Fresh Mart\nTotal 320.00"
 
         composeTestRule.setContent {
             SnapSpendTheme {
@@ -293,14 +290,21 @@ class ReceiptScanScreenTest {
                     uiState = ReceiptScanUiState(
                         hasCameraPermission = true,
                         capturedImagePath = "/tmp/receipt.jpg",
-                        recognizedText = "Fresh Mart\nTotal 320.00",
+                        recognizedText = raw,
+                        parsedReceipt = ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            totalAmountMinor = 32000L,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = emptyList(),
+                            rawOcrText = raw,
+                        ),
                     ),
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = { continueClicks++ },
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -308,9 +312,11 @@ class ReceiptScanScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
+        composeTestRule.onNodeWithText("Fresh Mart")
             .assertIsDisplayed()
-            .assertTextContains("Fresh Mart\nTotal 320.00")
+        composeTestRule.onNodeWithText("320.00")
+            .performScrollTo()
+            .assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.USE_RECOGNIZED_TEXT_BUTTON)
             .performScrollTo()
             .assertIsEnabled()
@@ -318,9 +324,8 @@ class ReceiptScanScreenTest {
 
         assertEquals(1, continueClicks)
     }
-
     @Test
-    fun reviewStateWithParsedReceipt_showsMerchantTotalAndItemsPreview() {
+    fun reviewStateWithParsedReceipt_showsStructuredSectionsAndScannedTextToggle() {
         val raw = "Fresh Mart\nApple 500.00\nBread 734.50\nTotal 1,234.50"
         composeTestRule.setContent {
             SnapSpendTheme {
@@ -332,19 +337,13 @@ class ReceiptScanScreenTest {
                         parsedReceipt = ReceiptDetails(
                             merchant = "Fresh Mart",
                             totalAmountMinor = 123450L,
-                            subtotalAmountMinor = null,
-                            taxAmountMinor = null,
-                            tipAmountMinor = null,
-                            transactionId = null,
-                            receiptNumber = null,
-                            paymentMethod = null,
                             occurredAt = null,
                             currencyCode = "INR",
                             items = listOf(
-                                ReceiptLineItem("Apple", null, 50000L),
-                                ReceiptLineItem("Bread", null, 73450L),
+                                ReceiptLineItem(description = "Apple", lineTotalMinor = 50000L),
+                                ReceiptLineItem(description = "Bread", lineTotalMinor = 73450L),
                             ),
-                            rawText = raw,
+                            rawOcrText = raw,
                         ),
                     ),
                     onBackClick = {},
@@ -352,7 +351,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -361,19 +359,27 @@ class ReceiptScanScreenTest {
         }
 
         val activity = composeTestRule.activity
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_PARSED_PREVIEW)
+        composeTestRule.onNodeWithText("Fresh Mart")
             .assertIsDisplayed()
-        composeTestRule.onNodeWithText(
-            activity.getString(R.string.parsed_merchant_format, "Fresh Mart"),
-        ).assertIsDisplayed()
-        composeTestRule.onNodeWithText(
-            activity.getString(R.string.parsed_amount_format, "INR", "1,234.50"),
-        ).assertIsDisplayed()
-        composeTestRule.onNodeWithText(
-            activity.getString(R.string.parsed_items_format, 2),
-        ).assertIsDisplayed()
+        composeTestRule.onNodeWithText("1,234.50")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Apple")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Bread")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(activity.getString(R.string.show_text_button))
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(raw).assertIsDisplayed()
     }
-
     @Test
     fun reviewStateWithoutParsedValues_hidesParsedPreview() {
         composeTestRule.setContent {
@@ -395,7 +401,7 @@ class ReceiptScanScreenTest {
                             occurredAt = null,
                             currencyCode = "INR",
                             items = emptyList(),
-                            rawText = "12345",
+                            rawOcrText = "12345",
                         ),
                     ),
                     onBackClick = {},
@@ -403,7 +409,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -416,31 +421,38 @@ class ReceiptScanScreenTest {
     }
 
     @Test
-    fun reviewState_editingRecognizedTextInvokesChangeCallback() {
-        var latestText = ""
+    fun reviewState_editingMerchantAndItemTotalsInvokesDraftCallbacks() {
+        var merchantText = ""
+        var itemTotalText = ""
+        val raw = "Fresh Mart\nApple 500.00\nTotal 500.00"
 
         composeTestRule.setContent {
             SnapSpendTheme {
-                var state by remember {
-                    mutableStateOf(
-                        ReceiptScanUiState(
-                            hasCameraPermission = true,
-                            capturedImagePath = "/tmp/receipt.jpg",
-                            recognizedText = "",
-                        ),
-                    )
-                }
                 ReceiptScanScreen(
-                    uiState = state,
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = true,
+                        capturedImagePath = "/tmp/receipt.jpg",
+                        recognizedText = raw,
+                        parsedReceipt = ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            totalAmountMinor = 60000L,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = listOf(
+                                ReceiptLineItem(description = "Apple", lineTotalMinor = 50000L),
+                            ),
+                            rawOcrText = raw,
+                        ),
+                    ),
                     onBackClick = {},
                     onRequestPermissionClick = {},
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = { updated ->
-                        latestText = updated
-                        state = state.copy(recognizedText = updated)
-                    },
+                    draftCallbacks = ReceiptDraftCallbacks.Empty.copy(
+                        onMerchantChange = { merchantText = it },
+                        onItemLineTotalChange = { _, text -> itemTotalText = text },
+                    ),
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -448,14 +460,16 @@ class ReceiptScanScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
-            .performTextInput("Blue Tokai 250")
+        composeTestRule.onNodeWithText("Fresh Mart")
+            .performScrollTo()
+            .performTextReplacement("New Mart")
+        assertEquals("New Mart", merchantText)
 
-        assertEquals("Blue Tokai 250", latestText)
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
-            .assertTextContains("Blue Tokai 250")
+        composeTestRule.onNodeWithText("500.00")
+            .performScrollTo()
+            .performTextReplacement("550.00")
+        assertEquals("550.00", itemTotalText)
     }
-
     @Test
     fun errorState_showsMappedMessagesAndInvokesScanAgainCallback() {
         var scanAgainClicks = 0
@@ -473,7 +487,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = { scanAgainClicks++ },
                     cameraPreview = {},
@@ -519,7 +532,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = { uploadClicks++ },
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -549,7 +561,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = { uploadClicks++ },
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -582,7 +593,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = { uploadClicks++ },
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -612,7 +622,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -679,7 +688,6 @@ class ReceiptScanScreenTest {
                     onCaptureClick = {},
                     onFlashToggle = {},
                     onUploadClick = {},
-                    onRecognizedTextChange = {},
                     onContinueClick = {},
                     onScanAgainClick = {},
                     cameraPreview = {},
@@ -688,10 +696,79 @@ class ReceiptScanScreenTest {
         }
 
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.USE_RECOGNIZED_TEXT_BUTTON)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)
             .assertDoesNotExist()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.GRANT_CAMERA_PERMISSION_BUTTON)
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun reviewState_showsValidationWarningAndAddRemoveItemCallbacks() {
+        var addClicks = 0
+        var removeClicks = 0
+        val raw = "Fresh Mart\nApple 500.00\nTotal 900.00"
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = true,
+                        capturedImagePath = "/tmp/receipt.jpg",
+                        recognizedText = raw,
+                        parsedReceipt = ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            totalAmountMinor = 90000L,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = listOf(
+                                ReceiptLineItem(description = "Apple", lineTotalMinor = 50000L),
+                            ),
+                            rawOcrText = raw,
+                        ),
+                        validationIssues = listOf(
+                            ReceiptValidationIssue(
+                                code = ReceiptValidationCode.TOTAL_MISMATCH,
+                                expectedMinor = 50000L,
+                                actualMinor = 90000L,
+                            ),
+                        ),
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = {},
+                    draftCallbacks = ReceiptDraftCallbacks.Empty.copy(
+                        onAddItem = { addClicks++ },
+                        onRemoveItem = { removeClicks++ },
+                    ),
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(
+            activity.getString(
+                R.string.validation_total_mismatch,
+                activity.getString(R.string.expense_amount_format, "INR", "500.00"),
+                activity.getString(R.string.expense_amount_format, "INR", "900.00"),
+            ),
+        ).performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithText(activity.getString(R.string.add_item_button))
+            .performScrollTo()
+            .performClick()
+        assertEquals(1, addClicks)
+
+        composeTestRule.onNodeWithText(activity.getString(R.string.remove_item_button))
+            .performScrollTo()
+            .performClick()
+        assertEquals(1, removeClicks)
     }
 }

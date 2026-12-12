@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.ui.scanreceipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationIssue
 
 enum class ReceiptScanError {
     CAPTURE_FAILED,
@@ -19,6 +20,7 @@ data class ReceiptScanUiState(
     val capturedImagePath: String? = null,
     val recognizedText: String = "",
     val parsedReceipt: ReceiptDetails? = null,
+    val validationIssues: List<ReceiptValidationIssue> = emptyList(),
     val error: ReceiptScanError? = null,
 ) {
     val isPermanentlyDenied: Boolean

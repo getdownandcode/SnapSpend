@@ -518,8 +518,8 @@ class AddExpenseViewModelTest {
         paymentMethod = "Visa",
         occurredAt = occurredAt,
         currencyCode = currencyCode,
-        items = listOf(ReceiptLineItem(name = "Pour Over", quantity = 2, amountMinor = 110000L)),
-        rawText = "Blue Tokai\nPour Over x2 1100.00\nTotal 1250.50",
+        items = listOf(ReceiptLineItem(description = "Pour Over", quantityMilli = 2000L, lineTotalMinor = 110000L)),
+        rawOcrText = "Blue Tokai\nPour Over x2 1100.00\nTotal 1250.50",
     )
 
     private class FakePendingReceiptHolder : PendingReceiptHolder {

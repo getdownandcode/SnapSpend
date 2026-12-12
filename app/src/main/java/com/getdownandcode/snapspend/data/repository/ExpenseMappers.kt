@@ -4,10 +4,12 @@ import com.getdownandcode.snapspend.data.local.ExpenseEntity
 import com.getdownandcode.snapspend.data.local.ExpenseWithReceipt
 import com.getdownandcode.snapspend.data.local.ReceiptEntity
 import com.getdownandcode.snapspend.data.local.ReceiptItemEntity
+import com.getdownandcode.snapspend.data.local.TaxLineEntity
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.NewExpense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
 import java.time.Instant
 import java.util.Currency
 import java.util.Locale
@@ -54,14 +56,35 @@ fun ExpenseWithReceipt.toDomain(): Expense {
                 .sortedBy { it.position }
                 .map { item ->
                     ReceiptLineItem(
-                        name = item.name,
-                        quantity = item.quantity,
-                        amountMinor = item.amountMinor,
+                        description = item.description,
+                        quantityMilli = item.quantityMilli,
+                        unitPriceMinor = item.unitPriceMinor,
+                        lineTotalMinor = item.lineTotalMinor,
+                        discountMinor = item.discountMinor,
                     )
                 },
-            rawText = receiptEntity.rawText,
+            taxLines = receiptWithItems.taxLines
+                .sortedBy { it.position }
+                .map { taxLine ->
+                    ReceiptTaxLine(
+                        name = taxLine.name,
+                        rateBasisPoints = taxLine.rateBasisPoints,
+                        amountMinor = taxLine.amountMinor,
+                    )
+                },
+            rawOcrText = receiptEntity.rawText,
             discountAmountMinor = receiptEntity.discountAmountMinor,
             roundOffMinor = receiptEntity.roundOffMinor,
+            merchantAddress = receiptEntity.merchantAddress,
+            merchantPhone = receiptEntity.merchantPhone,
+            merchantTaxId = receiptEntity.merchantTaxId,
+            orderNumber = receiptEntity.orderNumber,
+            tableNumber = receiptEntity.tableNumber,
+            cashier = receiptEntity.cashier,
+            serviceChargeAmountMinor = receiptEntity.serviceChargeMinor,
+            cardLast4 = receiptEntity.cardLast4,
+            amountTenderedMinor = receiptEntity.amountTenderedMinor,
+            changeGivenMinor = receiptEntity.changeGivenMinor,
         )
     }
     return expense.toDomain().copy(receipt = domainReceipt)
@@ -114,19 +137,42 @@ fun ReceiptDetails.toEntity(expenseId: Long = 0L): ReceiptEntity = ReceiptEntity
     transactionId = transactionId,
     receiptNumber = receiptNumber,
     paymentMethod = paymentMethod,
-    rawText = rawText,
+    rawText = rawOcrText,
     currencyCode = sanitizeCurrencyCode(currencyCode),
     discountAmountMinor = discountAmountMinor,
     roundOffMinor = roundOffMinor,
+    merchantAddress = merchantAddress,
+    merchantPhone = merchantPhone,
+    merchantTaxId = merchantTaxId,
+    orderNumber = orderNumber,
+    tableNumber = tableNumber,
+    cashier = cashier,
+    serviceChargeMinor = serviceChargeAmountMinor,
+    cardLast4 = cardLast4,
+    amountTenderedMinor = amountTenderedMinor,
+    changeGivenMinor = changeGivenMinor,
 )
 
 fun ReceiptDetails.toItemEntities(expenseId: Long = 0L): List<ReceiptItemEntity> =
     items.mapIndexed { index, item ->
         ReceiptItemEntity(
             expenseId = expenseId,
-            name = item.name,
-            quantity = item.quantity,
-            amountMinor = item.amountMinor,
+            description = item.description,
+            quantityMilli = item.quantityMilli,
+            unitPriceMinor = item.unitPriceMinor,
+            lineTotalMinor = item.lineTotalMinor,
+            discountMinor = item.discountMinor,
+            position = index,
+        )
+    }
+
+fun ReceiptDetails.toTaxLineEntities(expenseId: Long = 0L): List<TaxLineEntity> =
+    taxLines.mapIndexed { index, taxLine ->
+        TaxLineEntity(
+            expenseId = expenseId,
+            name = taxLine.name,
+            rateBasisPoints = taxLine.rateBasisPoints,
+            amountMinor = taxLine.amountMinor,
             position = index,
         )
     }

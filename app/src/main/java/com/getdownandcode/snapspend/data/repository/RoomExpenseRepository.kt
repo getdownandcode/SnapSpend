@@ -28,6 +28,7 @@ class RoomExpenseRepository @Inject constructor(
                 expense = expenseEntity,
                 receipt = receipt.toEntity(),
                 items = receipt.toItemEntities(),
+                taxLines = receipt.toTaxLineEntities(),
             )
         } else {
             expenseDao.insert(expenseEntity)

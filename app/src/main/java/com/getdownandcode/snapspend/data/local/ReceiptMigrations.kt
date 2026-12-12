@@ -51,3 +51,71 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
         db.execSQL("ALTER TABLE `receipts` ADD COLUMN `roundOffMinor` INTEGER")
     }
 }
+
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `merchantAddress` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `merchantPhone` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `merchantTaxId` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `orderNumber` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `tableNumber` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `cashier` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `serviceChargeMinor` INTEGER")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `cardLast4` TEXT")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `amountTenderedMinor` INTEGER")
+        db.execSQL("ALTER TABLE `receipts` ADD COLUMN `changeGivenMinor` INTEGER")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_receipts_transactionId` ON `receipts` (`transactionId`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_receipts_orderNumber` ON `receipts` (`orderNumber`)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `tax_lines` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `expenseId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `rateBasisPoints` INTEGER,
+                `amountMinor` INTEGER NOT NULL,
+                `position` INTEGER NOT NULL,
+                FOREIGN KEY(`expenseId`) REFERENCES `expenses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tax_lines_expenseId` ON `tax_lines` (`expenseId`)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `receipt_items_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `expenseId` INTEGER NOT NULL,
+                `description` TEXT NOT NULL,
+                `quantityMilli` INTEGER,
+                `unitPriceMinor` INTEGER,
+                `lineTotalMinor` INTEGER NOT NULL,
+                `discountMinor` INTEGER,
+                `position` INTEGER NOT NULL,
+                FOREIGN KEY(`expenseId`) REFERENCES `expenses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `receipt_items_new`
+                (`id`, `expenseId`, `description`, `quantityMilli`, `unitPriceMinor`, `lineTotalMinor`, `discountMinor`, `position`)
+            SELECT
+                `id`, `expenseId`, `name`,
+                CASE WHEN `quantity` IS NULL THEN NULL ELSE `quantity` * 1000 END,
+                NULL, `amountMinor`, NULL, `position`
+            FROM `receipt_items`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `receipt_items`")
+        db.execSQL("ALTER TABLE `receipt_items_new` RENAME TO `receipt_items`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_receipt_items_expenseId` ON `receipt_items` (`expenseId`)",
+        )
+    }
+}

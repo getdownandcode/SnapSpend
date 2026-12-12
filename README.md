@@ -11,11 +11,15 @@ Room storage.
 - [x] Exact amount parsing, including grouped input such as `1,234.50`
 - [x] Receipt capture with runtime camera permission handling
 - [x] Upload a receipt photo from the gallery (same OCR review flow; no camera permission needed)
-- [x] On-device OCR (bundled ML Kit Latin) with editable review text
+- [x] On-device OCR (bundled ML Kit Latin) with a structured, editable review screen
 - [x] Automatic merchant and total detection, prefilled into manual entry for confirmation
-- [x] Structured receipt details: line items, subtotal, discount, tax, tip, round-off,
-      transaction/order numbers, payment method, and date
-- [x] Tap an expense to view formatted receipt details, including the original recognized text
+- [x] Structured receipt details: merchant address/phone/tax ID, line items (quantity, unit
+      price, discount), subtotal, discount, service charge, tax breakdown (name/rate/amount),
+      tip, round-off, transaction/order/bill numbers, table, cashier, payment method, card
+      last-4, amount tendered/change, and date — with non-blocking validator warnings when
+      items or components do not add up
+- [x] Tap an expense to view formatted receipt details, with the original scanned text collapsed
+      by default, and export the receipt as CSV or PDF via the system share sheet
 - [x] Edit or delete an expense from its details screen (delete asks for confirmation)
 - [x] Dashboard with all-time and this-month totals grouped by currency (never converted), plus
       recent expenses; a currency selector appears only when more than one currency is in use
@@ -85,8 +89,9 @@ RoomExpenseRepository → ExpenseDao → SQLite
 
 ```text
 Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
-             → ML Kit OCR (data layer) → review and edit recognized text
-             → parsed Merchant / Total preview → Add expense (fields prefilled)
+             → ML Kit OCR (data layer) → structured review (fields, items, tax lines;
+             validator warnings never block Continue) → Add expense (fields prefilled,
+             note left empty for the user)
 ```
 
 - Camera permission is requested at runtime. Denying it shows an explanation with the option to
@@ -98,13 +103,19 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
   are reconstructed into visual rows from ML Kit bounding-box geometry (merging label and
   amount columns), capture supports a framing guide and flash toggle, and gallery uploads use
   the same pipeline. The pure-Kotlin
-  parser in `domain/receipt/` detects merchant, line items (name, quantity, amount), subtotal,
-  discount, tax, tip, round-off, payable total, transaction/order numbers, payment method, and
-  date, and reconciles the payable total from its components when the printed total misreads.
-  The user reviews and edits the prefilled merchant, amount, and date before saving; the note
-  field stays available for their own note.
+  parser in `domain/receipt/` detects merchant (with address, phone, and tax ID), line items
+  (name, quantity — including decimals stored as exact milli-units, unit price, line total,
+  per-item discount), subtotal, discount, service charge, tax lines and tax total, tip,
+  round-off, payable total, transaction/order/bill/table/cashier identifiers, payment method,
+  card last-4, amount tendered/change, and date, and reconciles the payable total from its
+  components when the printed total misreads. The user reviews and edits every structured field
+  (adding or removing items and tax lines) before saving; validation warnings highlight
+  mismatches but never block saving. The raw OCR text is kept separately and only shown in the
+  collapsed "Scanned text" section; the note field stays user-typed only.
 - Structured receipt data is saved with the expense. Tapping an expense opens its formatted
-  details — items, summary, identifiers, and the original recognized text at the bottom.
+  details — merchant, transaction, items, totals including the tax breakdown, payment, and the
+  original scanned text collapsed at the bottom — and the receipt can be exported as CSV
+  (one row per line item, plus a tax-breakdown section) or PDF through the share sheet.
 
 ### Money
 
@@ -124,9 +135,11 @@ formatting is used.
 The `expenses` table stores `amountMinor`, `currencyCode`, `merchant`, `note`,
 `occurredAtEpochMillis`, and `createdAtEpochMillis`. `occurredAtEpochMillis` is indexed, and
 queries return newest first. Room schemas are exported to `app/schemas/` and committed.
-Destructive migrations are disabled. Structured receipt fields live in separate `receipts` and
-`receipt_items` tables linked to each expense; explicit migrations (currently schema v3) add
-tables/columns without touching existing expense rows.
+Destructive migrations are disabled. Structured receipt fields live in separate `receipts`,
+`receipt_items`, and `tax_lines` tables linked to each expense (money as `Long` minor units,
+quantities as exact milli-units, tax rates as basis points); explicit migrations (currently
+schema v4) add tables/columns and rebuild `receipt_items` without touching existing expense
+rows.
 
 ## Build and run
 
@@ -159,7 +172,7 @@ totals by currency, currency selection, and add/edit/delete/scan/details validat
 tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
 lists, form input, validation, scan/upload permission/capture/review states, and the expense details
 screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to
-v3 preserves existing expenses.
+v4 preserves existing expenses, transforms stored line items, and round-trips tax lines.
 
 ## Project layout
 
