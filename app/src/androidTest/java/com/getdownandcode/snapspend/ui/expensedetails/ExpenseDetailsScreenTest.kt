@@ -415,6 +415,8 @@ class ExpenseDetailsScreenTest {
         var csvClicks = 0
         var pdfClicks = 0
         var copyClicks = 0
+        var whatsappClicks = 0
+        var downloadsClicks = 0
         val expense = Expense(
             id = 6L,
             amountMinor = 21500L,
@@ -440,6 +442,8 @@ class ExpenseDetailsScreenTest {
                     onExportCsvClick = { csvClicks++ },
                     onExportPdfClick = { pdfClicks++ },
                     onCopyCsvClick = { copyClicks++ },
+                    onShareWhatsAppCsvClick = { whatsappClicks++ },
+                    onSaveCsvDownloadsClick = { downloadsClicks++ },
                 )
             }
         }
@@ -468,5 +472,21 @@ class ExpenseDetailsScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, copyClicks)
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.SHARE_WHATSAPP_CSV_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, whatsappClicks)
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.SAVE_CSV_DOWNLOADS_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, downloadsClicks)
     }
 }
