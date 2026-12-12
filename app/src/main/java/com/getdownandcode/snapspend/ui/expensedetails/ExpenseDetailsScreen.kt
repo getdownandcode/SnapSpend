@@ -1,7 +1,10 @@
 package com.getdownandcode.snapspend.ui.expensedetails
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +118,14 @@ fun ExpenseDetailsRoute(
                 shareExportFile(context, file, "application/pdf")
             }
         },
+        onCopyCsvClick = {
+            val expense = currentExpense() ?: return@ExpenseDetailsScreen
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(
+                ClipData.newPlainText("SnapSpend receipt CSV", ReceiptCsvExporter.toCsv(expense)),
+            )
+            Toast.makeText(context, R.string.csv_copied_message, Toast.LENGTH_LONG).show()
+        },
     )
 }
 
@@ -143,6 +154,7 @@ fun ExpenseDetailsScreen(
     onDeleteClick: () -> Unit = {},
     onExportCsvClick: () -> Unit = {},
     onExportPdfClick: () -> Unit = {},
+    onCopyCsvClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -685,6 +697,17 @@ fun ExpenseDetailsScreen(
                                         .testTag(SnapSpendTestTags.EXPORT_PDF_BUTTON),
                                 ) {
                                     Text(text = stringResource(R.string.export_pdf_button))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        showExportDialog = false
+                                        onCopyCsvClick()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(SnapSpendTestTags.COPY_CSV_BUTTON),
+                                ) {
+                                    Text(text = stringResource(R.string.copy_csv_button))
                                 }
                             }
                         },

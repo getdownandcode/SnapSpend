@@ -93,6 +93,8 @@
     <string name="export_receipt_button">Export receipt</string>
     <string name="export_csv_button">Export CSV</string>
     <string name="export_pdf_button">Export PDF</string>
+    <string name="copy_csv_button">Copy CSV text</string>
+    <string name="csv_copied_message">CSV copied — paste it into ChatGPT, Claude, Gemini, or WhatsApp</string>
     <string name="validation_items_mismatch">Items add up to %1$s but subtotal is %2$s</string>
     <string name="validation_total_mismatch">Components add up to %1$s but total is %2$s</string>
     <string name="validation_item_line_mismatch">Item %1$d does not match qty × unit price</string>

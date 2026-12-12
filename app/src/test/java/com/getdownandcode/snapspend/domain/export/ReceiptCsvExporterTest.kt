@@ -5,13 +5,14 @@ import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
 import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiptCsvExporterTest {
 
     @Test
-    fun `csv contains scalar fields item rows tax lines and scanned text`() {
+    fun `csv is one flat table with header and one row per item and plain numbers`() {
         val expense = Expense(
             id = 7L,
             amountMinor = 21500L,
@@ -56,41 +57,95 @@ class ReceiptCsvExporterTest {
         )
 
         val csv = ReceiptCsvExporter.toCsv(expense)
+        val lines = csv.lines()
 
-        assertTrue(csv.contains("Donebiryani Mane"))
-        assertTrue(csv.contains("Merchant address"))
-        assertTrue(csv.contains("12 MG Road"))
-        assertTrue(csv.contains("29AABCB1234E1Z2"))
-        assertTrue(csv.contains("Order number"))
-        assertTrue(csv.contains("23412"))
-        assertTrue(csv.contains("Service charge"))
-        assertTrue(csv.contains("Card last 4"))
-        assertTrue(csv.contains("1234"))
-        assertTrue(csv.contains("Description,Quantity,Unit price,Line total,Discount"))
-        // Comma in the description must be quoted.
-        assertTrue(csv.contains("\"Butter Chicken, Large\",1.5"))
-        assertTrue(csv.contains("Tax breakdown"))
-        assertTrue(csv.contains("CGST,2.5"))
-        assertTrue(csv.contains("SGST,2.5"))
-        assertTrue(csv.contains("Scanned text"))
-        assertTrue(csv.contains("Grand Total 215.00"))
+        assertEquals(2, lines.size)
+        val header = lines[0].split(",")
+        assertEquals("date", header.first())
+        assertEquals("merchant", header[1])
+        assertEquals("grand_total", header[13])
+        assertEquals("item_description", header[23])
+        assertEquals("note", header.last())
+
+        val row = parseCsvLine(lines[1])
+        assertEquals(30, row.size)
+        assertEquals("2026-12-10T06:52:00Z", row[0])
+        assertEquals("Donebiryani Mane", row[1])
+        assertEquals("12 MG Road", row[2])
+        assertEquals("29AABCB1234E1Z2", row[4])
+        assertEquals("215.00", row[5])
+        assertEquals("INR", row[6])
+        assertEquals("300.00", row[7])
+        assertEquals("-95.00", row[8])
+        assertEquals("5.00", row[9])
+        assertEquals("10.26", row[10])
+        assertEquals("-0.26", row[12])
+        assertEquals("215.00", row[13])
+        assertEquals("Online", row[14])
+        assertEquals("1234", row[15])
+        assertEquals("220.00", row[16])
+        assertEquals("23412", row[19])
+        assertEquals("Butter Chicken, Large", row[23])
+        assertEquals("1.5", row[24])
+        assertEquals("200.00", row[25])
+        assertEquals("300.00", row[26])
+        assertEquals("10.00", row[27])
+        assertEquals("CGST 2.5% = 5.13; SGST 2.5% = 5.13", row[28])
+        assertEquals("Lunch", row[29])
+        // Raw OCR text is kept out of the tidy CSV.
+        assertTrue(!csv.contains("Grand Total 215.00\n"))
     }
 
     @Test
-    fun `csv for manual expense has no items section`() {
+    fun `csv without items is a single data row and numbers have no grouping`() {
         val expense = Expense(
             id = 1L,
-            amountMinor = 45000L,
+            amountMinor = 123450L,
             currencyCode = "INR",
             merchant = "Metro Station",
-            note = "Monthly pass",
+            note = null,
             occurredAt = Instant.parse("2026-12-08T09:00:00Z"),
         )
 
-        val csv = ReceiptCsvExporter.toCsv(expense)
+        val lines = ReceiptCsvExporter.toCsv(expense).lines()
 
-        assertTrue(csv.contains("Metro Station"))
-        assertTrue(csv.contains("Monthly pass"))
-        assertTrue(!csv.contains("Description,Quantity"))
+        assertEquals(2, lines.size)
+        val row = parseCsvLine(lines[1])
+        assertEquals("Metro Station", row[1])
+        assertEquals("1234.50", row[5])
+        assertEquals("", row[23])
+        assertEquals("", row[29])
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            if (inQuotes) {
+                if (ch == '"') {
+                    if (i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"')
+                        i++
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    current.append(ch)
+                }
+            } else if (ch == '"') {
+                inQuotes = true
+            } else if (ch == ',') {
+                result.add(current.toString())
+                current.clear()
+            } else {
+                current.append(ch)
+            }
+            i++
+        }
+        result.add(current.toString())
+        return result
     }
 }

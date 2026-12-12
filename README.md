@@ -115,7 +115,8 @@ Expense list → Scan receipt → CameraX capture (temporary JPEG in app cache)
 - Structured receipt data is saved with the expense. Tapping an expense opens its formatted
   details — merchant, transaction, items, totals including the tax breakdown, payment, and the
   original scanned text collapsed at the bottom — and the receipt can be exported as CSV
-  (one row per line item, plus a tax-breakdown section) or PDF through the share sheet.
+  (a flat table: one row per line item, plain numeric amounts, ready to upload to or paste
+  into ChatGPT/Claude/Gemini/WhatsApp) or PDF through the share sheet, or copied as CSV text.
 
 ### Money
 

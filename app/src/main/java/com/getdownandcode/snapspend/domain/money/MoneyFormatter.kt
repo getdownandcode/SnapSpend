@@ -37,6 +37,40 @@ object MoneyFormatter {
         }
     }
 
+    /**
+     * Plain machine-readable amount for export (`1234.50`, `-95.00`): same fraction
+     * digits as [formatAmount] but no grouping separators or currency symbols, so
+     * spreadsheets and AI tools parse it as a number.
+     */
+    fun formatPlainAmount(minorUnits: Long, currencyCode: String): String {
+        val fractionDigits = resolveFractionDigits(currencyCode) ?: DEFAULT_FALLBACK_FRACTION_DIGITS
+        val isNegative = minorUnits < 0L
+        val digits = if (minorUnits == Long.MIN_VALUE) {
+            "9223372036854775808"
+        } else {
+            abs(minorUnits).toString()
+        }
+        val integerPart: String
+        val fractionPart: String
+        if (fractionDigits == 0) {
+            integerPart = digits
+            fractionPart = ""
+        } else {
+            val padded = digits.padStart(fractionDigits + 1, '0')
+            val splitIndex = padded.length - fractionDigits
+            integerPart = padded.substring(0, splitIndex)
+            fractionPart = padded.substring(splitIndex)
+        }
+        return buildString {
+            if (isNegative) append('-')
+            append(integerPart)
+            if (fractionDigits > 0) {
+                append('.')
+                append(fractionPart)
+            }
+        }
+    }
+
     private fun groupByThree(integerDigits: String): String {
         if (integerDigits.length <= 3) return integerDigits
         val sb = StringBuilder(integerDigits.length + (integerDigits.length - 1) / 3)
