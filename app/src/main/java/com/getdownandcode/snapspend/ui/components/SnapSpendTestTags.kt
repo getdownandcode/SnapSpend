@@ -34,6 +34,7 @@ object SnapSpendTestTags {
     const val EXPORT_RECEIPT_BUTTON = "export_receipt_button"
     const val EXPORT_CSV_BUTTON = "export_csv_button"
     const val EXPORT_PDF_BUTTON = "export_pdf_button"
+    const val COPY_CSV_BUTTON = "copy_csv_button"
 
     const val DASHBOARD_SCREEN = "dashboard_screen"
     const val CURRENCY_SELECTOR = "currency_selector"
