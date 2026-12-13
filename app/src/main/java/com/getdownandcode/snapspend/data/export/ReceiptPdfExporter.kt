@@ -9,7 +9,6 @@ import com.getdownandcode.snapspend.domain.model.formatQuantityMilli
 import com.getdownandcode.snapspend.domain.model.formatRateBasisPoints
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import java.io.File
-import java.io.FileOutputStream
 
 object ReceiptPdfExporter {
 
@@ -26,28 +25,31 @@ object ReceiptPdfExporter {
             isFakeBoldText = true
         }
         val lines = buildLines(expense)
-        var pageNumber = 1
-        var index = 0
-        while (index < lines.size || pageNumber == 1) {
-            val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
-            val page = document.startPage(pageInfo)
-            val canvas = page.canvas
-            var y = 48f
-            val pageLines = lines.subList(index, minOf(index + LINES_PER_PAGE, lines.size))
-            pageLines.forEachIndexed { lineIndex, line ->
-                val linePaint = if (pageNumber == 1 && lineIndex == 0) titlePaint else paint
-                canvas.drawText(line, 40f, y, linePaint)
-                y += 18f
+        try {
+            var pageNumber = 1
+            var index = 0
+            while (index < lines.size || pageNumber == 1) {
+                val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create()
+                val page = document.startPage(pageInfo)
+                val canvas = page.canvas
+                var y = 48f
+                val pageLines = lines.subList(index, minOf(index + LINES_PER_PAGE, lines.size))
+                pageLines.forEachIndexed { lineIndex, line ->
+                    val linePaint = if (pageNumber == 1 && lineIndex == 0) titlePaint else paint
+                    canvas.drawText(line, 40f, y, linePaint)
+                    y += 18f
+                }
+                document.finishPage(page)
+                index += pageLines.size
+                pageNumber++
+                if (pageLines.isEmpty()) break
             }
-            document.finishPage(page)
-            index += pageLines.size
-            pageNumber++
-            if (pageLines.isEmpty()) break
+            file.outputStream().use { output ->
+                document.writeTo(output)
+            }
+        } finally {
+            document.close()
         }
-        file.outputStream().use { output ->
-            document.writeTo(output as FileOutputStream)
-        }
-        document.close()
         return file
     }
 
@@ -60,7 +62,9 @@ object ReceiptPdfExporter {
 
         val lines = mutableListOf<String>()
         fun add(value: String?) {
-            if (!value.isNullOrBlank()) lines.addAll(wrap(value))
+            if (!value.isNullOrBlank()) {
+                value.lines().forEach { lines.addAll(wrap(it)) }
+            }
         }
         fun addRow(label: String, value: String?) {
             if (!value.isNullOrBlank()) add("$label: $value")
@@ -81,27 +85,39 @@ object ReceiptPdfExporter {
             addRow("Receipt number", receipt.receiptNumber)
             addRow("Table", receipt.tableNumber)
             addRow("Cashier", receipt.cashier)
-            lines.add("")
-            add("Items")
-            receipt.items.forEach { item ->
-                val qty = item.quantityMilli?.let { " x${formatQuantityMilli(it)}" } ?: ""
-                val unitPrice = item.unitPriceMinor?.let { " @ ${money(it)}" } ?: ""
-                val discount = item.discountMinor?.let { " (discount -${money(it)})" } ?: ""
-                add("${item.description}$qty$unitPrice = ${money(item.lineTotalMinor)}$discount")
+            if (receipt.items.isNotEmpty()) {
+                lines.add("")
+                add("Items")
+                receipt.items.forEach { item ->
+                    val qty = item.quantityMilli?.let { " x${formatQuantityMilli(it)}" } ?: ""
+                    val unitPrice = item.unitPriceMinor?.let { " @ ${money(it)}" } ?: ""
+                    val discount = item.discountMinor?.let { " (discount -${money(it)})" } ?: ""
+                    add("${item.description}$qty$unitPrice = ${money(item.lineTotalMinor)}$discount")
+                }
             }
-            lines.add("")
-            add("Summary")
-            addMoneyRow("Subtotal", receipt.subtotalAmountMinor)
-            addMoneyRow("Discount", receipt.discountAmountMinor)
-            addMoneyRow("Service charge", receipt.serviceChargeAmountMinor)
-            addMoneyRow("Tax", receipt.taxAmountMinor)
-            receipt.taxLines.forEach { taxLine ->
-                val rate = taxLine.rateBasisPoints?.let { " (${formatRateBasisPoints(it)}%)" } ?: ""
-                add("${taxLine.name}$rate: ${money(taxLine.amountMinor)} $currencyCode")
+            val hasSummary = receipt.subtotalAmountMinor != null ||
+                receipt.discountAmountMinor != null ||
+                receipt.serviceChargeAmountMinor != null ||
+                receipt.taxAmountMinor != null ||
+                receipt.taxLines.isNotEmpty() ||
+                receipt.tipAmountMinor != null ||
+                receipt.roundOffMinor != null ||
+                receipt.totalAmountMinor != null
+            if (hasSummary) {
+                lines.add("")
+                add("Summary")
+                addMoneyRow("Subtotal", receipt.subtotalAmountMinor)
+                addMoneyRow("Discount", receipt.discountAmountMinor)
+                addMoneyRow("Service charge", receipt.serviceChargeAmountMinor)
+                addMoneyRow("Tax", receipt.taxAmountMinor)
+                receipt.taxLines.forEach { taxLine ->
+                    val rate = taxLine.rateBasisPoints?.let { " (${formatRateBasisPoints(it)}%)" } ?: ""
+                    add("${taxLine.name}$rate: ${money(taxLine.amountMinor)} $currencyCode")
+                }
+                addMoneyRow("Tip", receipt.tipAmountMinor)
+                addMoneyRow("Round off", receipt.roundOffMinor)
+                addMoneyRow("Grand total", receipt.totalAmountMinor)
             }
-            addMoneyRow("Tip", receipt.tipAmountMinor)
-            addMoneyRow("Round off", receipt.roundOffMinor)
-            addMoneyRow("Grand total", receipt.totalAmountMinor)
             lines.add("")
             add("Payment")
             addRow("Method", receipt.paymentMethod)

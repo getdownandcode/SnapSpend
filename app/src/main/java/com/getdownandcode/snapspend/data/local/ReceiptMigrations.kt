@@ -103,8 +103,10 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         )
         db.execSQL(
             """
-            INSERT INTO `receipt_items_new`
-                (`id`, `expenseId`, `description`, `quantityMilli`, `unitPriceMinor`, `lineTotalMinor`, `discountMinor`, `position`)
+            INSERT INTO `receipt_items_new` (
+                `id`, `expenseId`, `description`, `quantityMilli`,
+                `unitPriceMinor`, `lineTotalMinor`, `discountMinor`, `position`
+            )
             SELECT
                 `id`, `expenseId`, `name`,
                 CASE WHEN `quantity` IS NULL THEN NULL ELSE `quantity` * 1000 END,

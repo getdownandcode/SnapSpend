@@ -381,7 +381,7 @@ class ReceiptScanScreenTest {
         composeTestRule.onNodeWithText(raw).assertIsDisplayed()
     }
     @Test
-    fun reviewStateWithoutParsedValues_hidesParsedPreview() {
+    fun reviewStateWithoutParsedValues_hidesItemRowsAndConfidenceWarnings() {
         composeTestRule.setContent {
             SnapSpendTheme {
                 ReceiptScanScreen(
@@ -416,7 +416,10 @@ class ReceiptScanScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_PARSED_PREVIEW)
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.item_description_label))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(activity.getString(R.string.low_confidence_text))
             .assertDoesNotExist()
     }
 
@@ -695,8 +698,6 @@ class ReceiptScanScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithTag(SnapSpendTestTags.RECOGNIZED_TEXT_FIELD)
-            .assertDoesNotExist()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.USE_RECOGNIZED_TEXT_BUTTON)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.UPLOAD_IMAGE_BUTTON)

@@ -9,9 +9,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ExpenseDao {
-    @Query("SELECT * FROM expenses ORDER BY occurredAtEpochMillis DESC, id DESC")
-    fun observeAll(): Flow<List<ExpenseEntity>>
-
     @Transaction
     @Query("SELECT * FROM expenses ORDER BY occurredAtEpochMillis DESC, id DESC")
     fun observeAllWithReceipts(): Flow<List<ExpenseWithReceipt>>

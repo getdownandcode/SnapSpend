@@ -4,25 +4,18 @@ import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
 import com.getdownandcode.snapspend.domain.model.parseQuantityMilli
+import com.getdownandcode.snapspend.domain.model.parseRateBasisPoints
 import com.getdownandcode.snapspend.domain.money.MoneyParser
+import com.getdownandcode.snapspend.domain.money.SupportedCurrencies
 import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
-import java.time.DateTimeException
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.ZoneId
 import java.util.Locale
 
 object ReceiptParser {
-    private const val DEFAULT_CURRENCY_CODE = "INR"
     private const val MAX_ITEMS = 50
     private const val LOOKAHEAD_LINES = 2
     private const val MERCHANT_HEADER_LINE_LIMIT = 10
 
     private val WHITESPACE_REGEX = Regex("\\s+")
-    private val DATE_REGEX = Regex("\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4}")
-    private val TIME_REGEX = Regex("\\d{1,2}:\\d{2}")
     private val MONEY_CANDIDATE_REGEX = Regex("\\d[\\d,]*(?:\\.\\d+)?")
     private val IDENTIFIER_TOKEN_REGEX = Regex("^[A-Za-z0-9][A-Za-z0-9-]{2,31}$")
     private val GSTIN_REGEX = Regex("[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
@@ -59,31 +52,6 @@ object ReceiptParser {
     private val OFF_TOKEN_REGEX = Regex("(?<![A-Z])OFF(?![A-Z])")
     private val ROUNDOFF_TOKEN_REGEX = Regex("(?<![A-Z])ROUND[\\s-]*OFF(?![A-Z])")
     private val GRAND_TOKEN_REGEX = Regex("(?<![A-Z])GRAND(?![A-Z])")
-
-    private val ISO_DATE_REGEX = Regex("\\b(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})\\b")
-    private val NUMERIC_DMY_DATE_REGEX = Regex("\\b(\\d{1,2})[-/,](\\d{1,2})[-/,](\\d{2}|\\d{4})\\b")
-    private val MONTH_NAME_DATE_REGEX = Regex(
-        "\\b(\\d{1,2})[\\s.-](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[\\s.,-]+(\\d{2}|\\d{4})\\b",
-        RegexOption.IGNORE_CASE,
-    )
-    private val TIME_WITH_MERIDIEM_REGEX = Regex(
-        "\\b(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?:\\s*([AaPp][Mm]))?\\b",
-    )
-
-    private val MONTH_ABBREVIATIONS = mapOf(
-        "JAN" to 1,
-        "FEB" to 2,
-        "MAR" to 3,
-        "APR" to 4,
-        "MAY" to 5,
-        "JUN" to 6,
-        "JUL" to 7,
-        "AUG" to 8,
-        "SEP" to 9,
-        "OCT" to 10,
-        "NOV" to 11,
-        "DEC" to 12,
-    )
 
     private val HEADER_ONLY_LABELS = setOf(
         "TAX INVOICE",
@@ -208,7 +176,7 @@ object ReceiptParser {
 
     fun parseOcrLines(
         lines: List<OcrLine>,
-        currencyCode: String = DEFAULT_CURRENCY_CODE,
+        currencyCode: String = SupportedCurrencies.DEFAULT_CURRENCY_CODE,
     ): ReceiptDetails {
         val (effectiveCurrency, effectiveFractionDigits) = resolveEffectiveCurrency(currencyCode)
         val logicalLines = reconstructLogicalLines(lines)
@@ -221,7 +189,10 @@ object ReceiptParser {
         )
     }
 
-    fun parse(rawText: String, currencyCode: String = DEFAULT_CURRENCY_CODE): ReceiptDetails {
+    fun parse(
+        rawText: String,
+        currencyCode: String = SupportedCurrencies.DEFAULT_CURRENCY_CODE,
+    ): ReceiptDetails {
         val wrappedLines = rawText.lines().map { text ->
             OcrLine(text = text, left = 0, top = 0, right = 0, bottom = 0)
         }
@@ -258,11 +229,6 @@ object ReceiptParser {
         )
         val taxAmountMinor = totalTaxOverride
             ?: taxLines.sumOf { it.amountMinor }.takeIf { it > 0L }
-            ?: detectTaxAmountMinor(
-                lines = logicalLines,
-                currencyCode = effectiveCurrency,
-                fractionDigits = effectiveFractionDigits,
-            )
         val tipAmountMinor = detectTipAmountMinor(
             lines = logicalLines,
             currencyCode = effectiveCurrency,
@@ -286,7 +252,7 @@ object ReceiptParser {
         val transactionId = extractIdentifier(logicalLines, TRANSACTION_ID_LABELS)
         val receiptNumber = extractIdentifier(logicalLines, RECEIPT_NUMBER_LABELS)
         val paymentMethod = detectPaymentMethod(logicalLines)
-        val occurredAt = detectOccurredAt(logicalLines)
+        val occurredAt = ReceiptDateTimeParser.detectOccurredAt(logicalLines.map { it.text })
         val merchantAddress = detectMerchantAddress(logicalLines, merchantIndex)
         val merchantPhone = detectMerchantPhone(logicalLines)
         val merchantTaxId = detectMerchantTaxId(logicalLines)
@@ -310,14 +276,15 @@ object ReceiptParser {
             fractionDigits = effectiveFractionDigits,
         )
 
-        val perLineItems = extractLineItems(logicalLines, effectiveCurrency, effectiveFractionDigits)
         val sectionItems = extractSectionLineItems(
             lines = logicalLines,
-            merchantLine = merchantLine,
+            merchantIndex = merchantIndex,
             currencyCode = effectiveCurrency,
             fractionDigits = effectiveFractionDigits,
         )
-        val items = sectionItems.ifEmpty { perLineItems }
+        val items = sectionItems.ifEmpty {
+            extractLineItems(logicalLines, effectiveCurrency, effectiveFractionDigits)
+        }
 
         val totalAmountMinor = reconcileTotalAmountMinor(
             labelledTotal = labelledTotal,
@@ -330,97 +297,93 @@ object ReceiptParser {
             roundOffMinor = roundOffMinor,
         )
 
-        val confidence = mutableMapOf<String, Float>()
-        if (merchant != null) {
-            confidence["merchant"] = if ((merchantLine?.height ?: 0) > 0) 0.8f else 0.65f
-        }
-        if (totalAmountMinor != null) {
-            confidence["total"] = when {
-                labelledTotal != null && totalAmountMinor != labelledTotal -> 0.75f
-                labelledTotal != null && hasExactTotalLabelSameLine(
-                    logicalLines,
-                    effectiveCurrency,
-                ) -> 0.9f
-                labelledTotal != null && hasTotalLabelLine(logicalLines) -> 0.7f
-                else -> 0.5f
+        val confidence = buildMap<String, Float> {
+            if (merchant != null) {
+                put("merchant", if (merchantLine.height > 0) 0.8f else 0.65f)
             }
-        }
-        if (subtotalAmountMinor != null) {
-            confidence["subtotal"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
-                    SUBTOTAL_LABELS.any { line.totalLabelUpper.contains(it) }
+            if (totalAmountMinor != null) {
+                put(
+                    "total",
+                    when {
+                        labelledTotal != null && totalAmountMinor != labelledTotal -> 0.75f
+                        labelledTotal != null && hasExactTotalLabelSameLine(
+                            logicalLines,
+                            effectiveCurrency,
+                        ) -> 0.9f
+                        labelledTotal != null && hasTotalLabelLine(logicalLines) -> 0.7f
+                        else -> 0.5f
+                    },
+                )
+            }
+            if (subtotalAmountMinor != null) {
+                put(
+                    "subtotal",
+                    confidenceForLabel(logicalLines, effectiveCurrency) { line ->
+                        SUBTOTAL_LABELS.any { line.totalLabelUpper.contains(it) }
+                    },
+                )
+            }
+            if (taxAmountMinor != null) {
+                put(
+                    "tax",
+                    when {
+                        totalTaxOverride != null -> 0.9f
+                        taxLines.isNotEmpty() -> 0.85f
+                        else -> 0.7f
+                    },
+                )
+            }
+            if (discountAmountMinor != null) {
+                put(
+                    "discount",
+                    confidenceForLabel(logicalLines, effectiveCurrency) { line ->
+                        line.upper.contains("DISCOUNT")
+                    },
+                )
+            }
+            if (serviceChargeAmountMinor != null) {
+                put(
+                    "serviceCharge",
+                    confidenceForLabel(logicalLines, effectiveCurrency) { line ->
+                        SERVICE_CHARGE_LABELS.any { line.upper.contains(it) }
+                    },
+                )
+            }
+            if (tipAmountMinor != null) {
+                put(
+                    "tip",
+                    confidenceForLabel(logicalLines, effectiveCurrency) { line ->
+                        TIP_WORD_REGEX.containsMatchIn(line.upper) || line.upper.contains("GRATUITY")
+                    },
+                )
+            }
+            if (roundOffMinor != null) {
+                put(
+                    "roundOff",
+                    confidenceForLabel(logicalLines, effectiveCurrency) { line ->
+                        isRoundOffLabel(line.upper)
+                    },
+                )
+            }
+            if (occurredAt != null) {
+                val highConfDate = logicalLines.any { line ->
+                    ReceiptDateTimeParser.ISO_DATE_REGEX.containsMatchIn(line.text) ||
+                        ReceiptDateTimeParser.MONTH_NAME_DATE_REGEX.containsMatchIn(line.text)
                 }
-            ) {
-                0.9f
-            } else {
-                0.7f
+                put("date", if (highConfDate) 0.9f else 0.85f)
             }
-        }
-        if (taxAmountMinor != null) {
-            confidence["tax"] = when {
-                totalTaxOverride != null -> 0.9f
-                taxLines.isNotEmpty() -> 0.85f
-                else -> 0.7f
-            }
-        }
-        if (discountAmountMinor != null) {
-            confidence["discount"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
-                    line.upper.contains("DISCOUNT")
-                }
-            ) {
-                0.9f
-            } else {
-                0.7f
-            }
-        }
-        if (serviceChargeAmountMinor != null) {
-            confidence["serviceCharge"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
-                    SERVICE_CHARGE_LABELS.any { line.upper.contains(it) }
-                }
-            ) {
-                0.9f
-            } else {
-                0.7f
-            }
-        }
-        if (tipAmountMinor != null) {
-            confidence["tip"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
-                    TIP_WORD_REGEX.containsMatchIn(line.upper) || line.upper.contains("GRATUITY")
-                }
-            ) {
-                0.9f
-            } else {
-                0.7f
-            }
-        }
-        if (roundOffMinor != null) {
-            confidence["roundOff"] = if (hasSameLineLabelCandidate(logicalLines, effectiveCurrency) { line ->
-                    isRoundOffLabel(line.upper)
-                }
-            ) {
-                0.9f
-            } else {
-                0.7f
-            }
-        }
-        if (occurredAt != null) {
-            confidence["date"] = if (logicalLines.any { line ->
-                    ISO_DATE_REGEX.containsMatchIn(line.text) ||
-                        MONTH_NAME_DATE_REGEX.containsMatchIn(line.text)
-                }
-            ) {
-                0.9f
-            } else {
-                0.85f
-            }
-        }
-        if (transactionId != null) confidence["transactionId"] = 0.9f
-        if (receiptNumber != null) confidence["receiptNumber"] = 0.9f
-        if (orderNumber != null) confidence["orderNumber"] = 0.9f
-        if (paymentMethod != null) {
-            confidence["paymentMethod"] = when (paymentMethod) {
-                "Cash" -> 0.6f
-                "Card" -> 0.7f
-                else -> 0.85f
+            if (transactionId != null) put("transactionId", 0.9f)
+            if (receiptNumber != null) put("receiptNumber", 0.9f)
+            if (orderNumber != null) put("orderNumber", 0.9f)
+            if (paymentMethod != null) {
+                put(
+                    "paymentMethod",
+                    when (paymentMethod) {
+                        "Cash" -> 0.6f
+                        "Card" -> 0.7f
+                        else -> 0.85f
+                    },
+                )
             }
         }
 
@@ -455,13 +418,8 @@ object ReceiptParser {
     }
 
     private fun resolveEffectiveCurrency(currencyCode: String): Pair<String, Int> {
-        val normalized = currencyCode.trim().uppercase(Locale.ROOT)
-        val fractionDigits = resolveFractionDigits(normalized)
-        return if (fractionDigits != null) {
-            normalized to fractionDigits
-        } else {
-            DEFAULT_CURRENCY_CODE to (resolveFractionDigits(DEFAULT_CURRENCY_CODE) ?: 2)
-        }
+        val normalized = SupportedCurrencies.normalizeCodeOrDefault(currencyCode)
+        return normalized to (resolveFractionDigits(normalized) ?: 2)
     }
 
     private fun reconstructLogicalLines(lines: List<OcrLine>): List<ReceiptLine> {
@@ -617,7 +575,7 @@ object ReceiptParser {
 
         if (isHeaderOnlyLabel(line)) return false
         if (EXCLUDED_MERCHANT_TOKENS.any { token -> line.upper.contains(token) }) return false
-        if (DATE_REGEX.containsMatchIn(line.text) || TIME_REGEX.containsMatchIn(line.text)) {
+        if (ReceiptDateTimeParser.containsRawDateOrTimePattern(line.text)) {
             return false
         }
 
@@ -690,46 +648,6 @@ object ReceiptParser {
             EXCLUDED_TOTAL_LINE_TOKENS.none { line.upper.contains(it) } &&
                 SUBTOTAL_LABELS.any { label -> line.totalLabelUpper.contains(label) }
         }?.match?.amountMinor
-
-    private fun detectTaxAmountMinor(
-        lines: List<ReceiptLine>,
-        currencyCode: String,
-        fractionDigits: Int,
-    ): Long? {
-        val totalTax = findMatchForMatchingLines(
-            lines = lines,
-            currencyCode = currencyCode,
-            fractionDigits = fractionDigits,
-            reversed = true,
-        ) { line ->
-            EXCLUDED_TOTAL_LINE_TOKENS.none { line.upper.contains(it) } &&
-                line.totalLabelUpper.contains("TOTAL TAX")
-        }
-        if (totalTax != null) return totalTax.match.amountMinor
-
-        var taxSum = 0L
-        var foundAny = false
-        for (index in lines.indices) {
-            val line = lines[index]
-            if (EXCLUDED_TOTAL_LINE_TOKENS.any { line.upper.contains(it) }) continue
-            if (line.totalLabelUpper.contains("TOTAL")) continue
-            if (!isIndividualTaxLabel(line)) continue
-
-            val sameLine = extractCandidateMatches(line.text, currencyCode, decimalOnly = false)
-                .lastOrNull()
-            val candidate = sameLine ?: findLookaheadCandidate(
-                lines = lines,
-                labelIndex = index,
-                currencyCode = currencyCode,
-                fractionDigits = fractionDigits,
-            )?.match
-            if (candidate != null) {
-                taxSum += candidate.amountMinor
-                foundAny = true
-            }
-        }
-        return if (foundAny) taxSum else null
-    }
 
     private fun detectTipAmountMinor(
         lines: List<ReceiptLine>,
@@ -868,6 +786,12 @@ object ReceiptParser {
         }
         return null
     }
+
+    private fun confidenceForLabel(
+        lines: List<ReceiptLine>,
+        currencyCode: String,
+        predicate: (ReceiptLine) -> Boolean,
+    ): Float = if (hasSameLineLabelCandidate(lines, currencyCode, predicate)) 0.9f else 0.7f
 
     private fun hasSameLineLabelCandidate(
         lines: List<ReceiptLine>,
@@ -1016,7 +940,7 @@ object ReceiptParser {
                 else -> "TAX"
             }
             val rateBasisPoints = PERCENT_REGEX.find(line.text)
-                ?.let { parsePercentToBasisPoints(it.groupValues[1]) }
+                ?.let { parseRateBasisPoints(it.groupValues[1]) }
             result.add(
                 ReceiptTaxLine(
                     name = name,
@@ -1026,19 +950,6 @@ object ReceiptParser {
             )
         }
         return result
-    }
-
-    private fun parsePercentToBasisPoints(raw: String): Int? {
-        val parts = raw.split(".")
-        if (parts.size > 2) return null
-        val whole = parts[0].toIntOrNull() ?: return null
-        val fraction = if (parts.size == 2) {
-            parts[1].padEnd(2, '0').take(2)
-        } else {
-            "00"
-        }
-        val fractionValue = fraction.toIntOrNull() ?: return null
-        return whole * 100 + fractionValue
     }
 
     private fun detectCardLast4(lines: List<ReceiptLine>): String? {
@@ -1135,7 +1046,7 @@ object ReceiptParser {
         for (line in lines) {
             if (items.size >= MAX_ITEMS) break
             if (isExcludedItemLine(line)) continue
-            if (DATE_REGEX.containsMatchIn(line.text) || TIME_REGEX.containsMatchIn(line.text)) {
+            if (ReceiptDateTimeParser.containsRawDateOrTimePattern(line.text)) {
                 continue
             }
 
@@ -1172,7 +1083,7 @@ object ReceiptParser {
 
     private fun extractSectionLineItems(
         lines: List<ReceiptLine>,
-        merchantLine: ReceiptLine?,
+        merchantIndex: Int,
         currencyCode: String,
         fractionDigits: Int,
     ): List<ReceiptLineItem> {
@@ -1187,11 +1098,6 @@ object ReceiptParser {
                 .firstOrNull { isSectionEndLine(lines[it]) }
                 ?: lines.size
         } else {
-            val merchantIndex = if (merchantLine != null) {
-                lines.indexOfFirst { it === merchantLine }
-            } else {
-                -1
-            }
             val afterMerchant = merchantIndex + 1
             endIndex = (afterMerchant until lines.size)
                 .firstOrNull { isSectionEndLine(lines[it]) }
@@ -1305,12 +1211,12 @@ object ReceiptParser {
         currencyCode: String,
         fractionDigits: Int,
     ): ParsedSectionAmountLine? {
-        if (DATE_REGEX.containsMatchIn(line.text) || TIME_REGEX.containsMatchIn(line.text)) {
+        if (ReceiptDateTimeParser.containsRawDateOrTimePattern(line.text)) {
             return null
         }
 
         val lastMatch = findTrailingAmountMatch(line.text, currencyCode, fractionDigits) ?: return null
-        var remaining = line.text
+        val remaining = line.text
             .substring(0, lastMatch.range.first)
             .trim()
             .replace(TRAILING_CURRENCY_REGEX, "")
@@ -1394,7 +1300,7 @@ object ReceiptParser {
         currencyCode: String,
         fractionDigits: Int,
     ): MoneyMatch? {
-        val parsedMatches = MONEY_CANDIDATE_REGEX
+        val lastMatch = MONEY_CANDIDATE_REGEX
             .findAll(text)
             .mapNotNull { match ->
                 val cleaned = match.value.trimEnd(',')
@@ -1407,8 +1313,7 @@ object ReceiptParser {
                     amountMinor = minor,
                 )
             }
-            .toList()
-        val lastMatch = parsedMatches.lastOrNull() ?: return null
+            .lastOrNull() ?: return null
         if (fractionDigits > 0 && !lastMatch.token.contains('.')) return null
         val suffix = text.substring(lastMatch.range.last + 1)
         if (suffix.any { it.isDigit() || it == '.' }) return null
@@ -1416,9 +1321,7 @@ object ReceiptParser {
     }
 
     private fun hasDateOrTimeHeader(line: ReceiptLine): Boolean =
-        DATE_REGEX.containsMatchIn(line.text) ||
-            TIME_REGEX.containsMatchIn(line.text) ||
-            parseDateInLine(line.text) != null
+        ReceiptDateTimeParser.hasDateOrTime(line.text)
 
     private fun isNonItemMetadataLine(line: ReceiptLine): Boolean {
         if (isHeaderOnlyLabel(line)) return true
@@ -1500,103 +1403,6 @@ object ReceiptParser {
         }
         return letterCount >= 2 && letterCount * 10 > (letterCount + digitCount) * 5
     }
-
-    private fun detectOccurredAt(lines: List<ReceiptLine>): Instant? {
-        val zoneId = ZoneId.systemDefault()
-        for ((index, line) in lines.withIndex()) {
-            val localDate = parseDateInLine(line.text) ?: continue
-            val localTime = parseTimeInLine(line.text)
-                ?: lines.getOrNull(index + 1)?.let { parseTimeInLine(it.text) }
-                ?: lines.getOrNull(index - 1)?.let { parseTimeInLine(it.text) }
-                ?: LocalTime.MIDNIGHT
-            return try {
-                LocalDateTime.of(localDate, localTime).atZone(zoneId).toInstant()
-            } catch (_: DateTimeException) {
-                continue
-            }
-        }
-        return null
-    }
-
-    private fun parseDateInLine(line: String): LocalDate? {
-        for (match in ISO_DATE_REGEX.findAll(line)) {
-            val year = match.groupValues[1].toIntOrNull() ?: continue
-            val month = match.groupValues[2].toIntOrNull() ?: continue
-            val day = match.groupValues[3].toIntOrNull() ?: continue
-            tryCreateLocalDate(year, month, day)?.let { return it }
-        }
-
-        for (match in NUMERIC_DMY_DATE_REGEX.findAll(line)) {
-            val first = match.groupValues[1].toIntOrNull() ?: continue
-            val second = match.groupValues[2].toIntOrNull() ?: continue
-            val year = expandYear(match.groupValues[3]) ?: continue
-            val day: Int
-            val month: Int
-            if (second > 12 && first <= 12) {
-                month = first
-                day = second
-            } else {
-                day = first
-                month = second
-            }
-            tryCreateLocalDate(year, month, day)?.let { return it }
-        }
-
-        for (match in MONTH_NAME_DATE_REGEX.findAll(line)) {
-            val day = match.groupValues[1].toIntOrNull() ?: continue
-            val month = MONTH_ABBREVIATIONS[match.groupValues[2].uppercase(Locale.ROOT)] ?: continue
-            val year = expandYear(match.groupValues[3]) ?: continue
-            tryCreateLocalDate(year, month, day)?.let { return it }
-        }
-
-        return null
-    }
-
-    private fun parseTimeInLine(line: String): LocalTime? {
-        for (match in TIME_WITH_MERIDIEM_REGEX.findAll(line)) {
-            val rawHour = match.groupValues[1].toIntOrNull() ?: continue
-            val minute = match.groupValues[2].toIntOrNull() ?: continue
-            val second = if (match.groupValues[3].isNotEmpty()) {
-                match.groupValues[3].toIntOrNull() ?: continue
-            } else {
-                0
-            }
-            val meridiem = match.groupValues[4].uppercase(Locale.ROOT)
-            val hour = when (meridiem) {
-                "AM" -> {
-                    if (rawHour !in 1..12) continue
-                    if (rawHour == 12) 0 else rawHour
-                }
-                "PM" -> {
-                    if (rawHour !in 1..12) continue
-                    if (rawHour == 12) 12 else rawHour + 12
-                }
-                else -> rawHour
-            }
-            try {
-                return LocalTime.of(hour, minute, second)
-            } catch (_: DateTimeException) {
-                continue
-            }
-        }
-        return null
-    }
-
-    private fun expandYear(rawYear: String): Int? {
-        val parsed = rawYear.toIntOrNull() ?: return null
-        return when (rawYear.length) {
-            4 -> parsed
-            2 -> if (parsed <= 69) 2000 + parsed else 1900 + parsed
-            else -> null
-        }
-    }
-
-    private fun tryCreateLocalDate(year: Int, month: Int, day: Int): LocalDate? =
-        try {
-            LocalDate.of(year, month, day)
-        } catch (_: DateTimeException) {
-            null
-        }
 
     private fun extractCandidateMatches(
         line: String,

@@ -41,30 +41,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.core.content.FileProvider
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.data.export.ReceiptPdfExporter
 import com.getdownandcode.snapspend.domain.export.ReceiptCsvExporter
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.model.formatQuantityMilli
 import com.getdownandcode.snapspend.domain.model.formatRateBasisPoints
-import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
+import com.getdownandcode.snapspend.ui.components.rememberFormattedDateTime
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.io.File
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,19 +96,31 @@ fun ExpenseDetailsRoute(
         onExportCsvClick = {
             val expense = currentExpense() ?: return@ExpenseDetailsScreen
             coroutineScope.launch {
-                val file = withContext(Dispatchers.IO) { writeCsvExportFile(context, expense) }
-                // Wildcard type so document-capable targets such as WhatsApp appear
-                // in the system share sheet for files, not just mail/drive apps.
-                shareExportFile(context, file, "*/*")
+                try {
+                    val file = withContext(Dispatchers.IO) { writeCsvExportFile(context, expense) }
+                    // Wildcard type so document-capable targets such as WhatsApp appear
+                    // in the system share sheet for files, not just mail/drive apps.
+                    shareExportFile(context, file, "*/*")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort share launch; avoid crashing if no target handles the intent.
+                }
             }
         },
         onExportPdfClick = {
             val expense = currentExpense() ?: return@ExpenseDetailsScreen
             coroutineScope.launch {
-                val file = withContext(Dispatchers.IO) {
-                    ReceiptPdfExporter.writeToCache(context, expense)
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        ReceiptPdfExporter.writeToCache(context, expense)
+                    }
+                    shareExportFile(context, file, "*/*")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort share launch; avoid crashing if export or chooser fails.
                 }
-                shareExportFile(context, file, "*/*")
             }
         },
     )
@@ -198,27 +209,13 @@ fun ExpenseDetailsScreen(
                 var showDeleteDialog by remember { mutableStateOf(false) }
                 var showExportDialog by remember { mutableStateOf(false) }
                 var showScannedText by rememberSaveable(expense.id) { mutableStateOf(false) }
-                val locale = LocalLocale.current.platformLocale
-                val zoneId = ZoneId.systemDefault()
-                val dateFormatter = remember(locale, zoneId) {
-                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                        .withLocale(locale)
-                        .withZone(zoneId)
-                }
-                val dateTimeFormatter = remember(locale, zoneId) {
-                    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-                        .withLocale(locale)
-                        .withZone(zoneId)
-                }
                 val formattedExpenseAmount = remember(expense.amountMinor, expense.currencyCode) {
                     MoneyFormatter.formatAmount(
                         minorUnits = expense.amountMinor,
                         currencyCode = expense.currencyCode,
                     )
                 }
-                val formattedExpenseDate = remember(expense.occurredAt, dateFormatter) {
-                    dateFormatter.format(expense.occurredAt)
-                }
+                val formattedExpenseDate = rememberFormattedDate(expense.occurredAt)
 
                 Column(
                     modifier = Modifier
@@ -299,340 +296,11 @@ fun ExpenseDetailsScreen(
                     }
 
                     if (receipt != null) {
-                        if (receipt.merchantAddress != null ||
-                            receipt.merchantPhone != null ||
-                            receipt.merchantTaxId != null
-                        ) {
-                            DetailSectionCard(title = stringResource(R.string.merchant_label)) {
-                                receipt.merchantAddress?.let { address ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.merchant_address_label),
-                                        value = address,
-                                    )
-                                }
-                                receipt.merchantPhone?.let { phone ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.merchant_phone_label),
-                                        value = phone,
-                                    )
-                                }
-                                receipt.merchantTaxId?.let { taxId ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.merchant_tax_id_label),
-                                        value = taxId,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (receipt.items.isNotEmpty()) {
-                            DetailSectionCard(title = stringResource(R.string.items_title)) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(SnapSpendTestTags.RECEIPT_ITEMS_LIST),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    receipt.items.forEachIndexed { index, item ->
-                                        val formattedItemAmount = remember(
-                                            item.lineTotalMinor,
-                                            receipt.currencyCode,
-                                        ) {
-                                            MoneyFormatter.formatAmount(
-                                                minorUnits = item.lineTotalMinor,
-                                                currencyCode = receipt.currencyCode,
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            val qtyText = item.quantityMilli
-                                                ?.takeIf { it != 1000L }
-                                                ?.let {
-                                                    stringResource(
-                                                        R.string.quantity_format,
-                                                        formatQuantityMilli(it),
-                                                    )
-                                                }
-                                            Text(
-                                                text = if (qtyText != null) {
-                                                    "${item.description} $qtyText"
-                                                } else {
-                                                    item.description
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.expense_amount_format,
-                                                    receipt.currencyCode,
-                                                    formattedItemAmount,
-                                                ),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        }
-                                        item.unitPriceMinor?.let { unitPrice ->
-                                            val formattedUnitPrice = remember(
-                                                unitPrice,
-                                                receipt.currencyCode,
-                                            ) {
-                                                MoneyFormatter.formatAmount(
-                                                    minorUnits = unitPrice,
-                                                    currencyCode = receipt.currencyCode,
-                                                )
-                                            }
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.item_unit_price_format,
-                                                    stringResource(
-                                                        R.string.expense_amount_format,
-                                                        receipt.currencyCode,
-                                                        formattedUnitPrice,
-                                                    ),
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        item.discountMinor?.let { itemDiscount ->
-                                            val formattedItemDiscount = remember(
-                                                itemDiscount,
-                                                receipt.currencyCode,
-                                            ) {
-                                                MoneyFormatter.formatAmount(
-                                                    minorUnits = itemDiscount,
-                                                    currencyCode = receipt.currencyCode,
-                                                )
-                                            }
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.item_discount_format,
-                                                    stringResource(
-                                                        R.string.expense_amount_format,
-                                                        receipt.currencyCode,
-                                                        formattedItemDiscount,
-                                                    ),
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        if (index < receipt.items.lastIndex) {
-                                            HorizontalDivider()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (receipt.subtotalAmountMinor != null ||
-                            receipt.discountAmountMinor != null ||
-                            receipt.serviceChargeAmountMinor != null ||
-                            receipt.taxAmountMinor != null ||
-                            receipt.tipAmountMinor != null ||
-                            receipt.roundOffMinor != null ||
-                            receipt.totalAmountMinor != null
-                        ) {
-                            DetailSectionCard(title = stringResource(R.string.summary_title)) {
-                                receipt.subtotalAmountMinor?.let { subtotal ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.subtotal_label),
-                                        amountMinor = subtotal,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.discountAmountMinor?.let { discount ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.discount_label),
-                                        amountMinor = discount,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.serviceChargeAmountMinor?.let { serviceCharge ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.service_charge_label),
-                                        amountMinor = serviceCharge,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.taxAmountMinor?.let { tax ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.tax_label),
-                                        amountMinor = tax,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.tipAmountMinor?.let { tip ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.tip_label),
-                                        amountMinor = tip,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.roundOffMinor?.let { roundOff ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.round_off_label),
-                                        amountMinor = roundOff,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.totalAmountMinor?.let { total ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.total_label),
-                                        amountMinor = total,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (receipt.taxLines.isNotEmpty()) {
-                            DetailSectionCard(title = stringResource(R.string.tax_breakdown_title)) {
-                                receipt.taxLines.forEach { taxLine ->
-                                    val rateText = taxLine.rateBasisPoints?.let { rate ->
-                                        stringResource(
-                                            R.string.tax_rate_format,
-                                            formatRateBasisPoints(rate),
-                                        )
-                                    }
-                                    val label = if (rateText != null) {
-                                        "${taxLine.name} ($rateText)"
-                                    } else {
-                                        taxLine.name
-                                    }
-                                    AmountDetailRow(
-                                        label = label,
-                                        amountMinor = taxLine.amountMinor,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (receipt.transactionId != null ||
-                            receipt.orderNumber != null ||
-                            receipt.receiptNumber != null ||
-                            receipt.tableNumber != null ||
-                            receipt.cashier != null ||
-                            receipt.occurredAt != null
-                        ) {
-                            DetailSectionCard(title = stringResource(R.string.details_title)) {
-                                receipt.transactionId?.let { txnId ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.transaction_id_label),
-                                        value = txnId,
-                                    )
-                                }
-                                receipt.orderNumber?.let { orderNo ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.order_number_label),
-                                        value = orderNo,
-                                    )
-                                }
-                                receipt.receiptNumber?.let { receiptNo ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.receipt_number_label),
-                                        value = receiptNo,
-                                    )
-                                }
-                                receipt.tableNumber?.let { table ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.table_number_label),
-                                        value = table,
-                                    )
-                                }
-                                receipt.cashier?.let { cashier ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.cashier_label),
-                                        value = cashier,
-                                    )
-                                }
-                                receipt.occurredAt?.let { receiptDate ->
-                                    val formattedReceiptDate = remember(receiptDate, dateTimeFormatter) {
-                                        dateTimeFormatter.format(receiptDate)
-                                    }
-                                    LabelValueRow(
-                                        label = stringResource(R.string.date_label),
-                                        value = formattedReceiptDate,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (receipt.paymentMethod != null ||
-                            receipt.cardLast4 != null ||
-                            receipt.amountTenderedMinor != null ||
-                            receipt.changeGivenMinor != null
-                        ) {
-                            DetailSectionCard(title = stringResource(R.string.payment_title)) {
-                                receipt.paymentMethod?.let { payment ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.payment_method_label),
-                                        value = payment,
-                                    )
-                                }
-                                receipt.cardLast4?.let { cardLast4 ->
-                                    LabelValueRow(
-                                        label = stringResource(R.string.card_last4_label),
-                                        value = cardLast4,
-                                    )
-                                }
-                                receipt.amountTenderedMinor?.let { tendered ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.amount_tendered_label),
-                                        amountMinor = tendered,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                                receipt.changeGivenMinor?.let { change ->
-                                    AmountDetailRow(
-                                        label = stringResource(R.string.change_given_label),
-                                        amountMinor = change,
-                                        currencyCode = receipt.currencyCode,
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = stringResource(R.string.currency_format, receipt.currencyCode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ReceiptDetailsSections(
+                            receipt = receipt,
+                            showScannedText = showScannedText,
+                            onToggleScannedText = { showScannedText = !showScannedText },
                         )
-
-                        if (receipt.rawOcrText.isNotBlank()) {
-                            DetailSectionCard(title = stringResource(R.string.raw_text_title)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { showScannedText = !showScannedText }) {
-                                        Text(
-                                            text = stringResource(
-                                                if (showScannedText) {
-                                                    R.string.hide_text_button
-                                                } else {
-                                                    R.string.show_text_button
-                                                },
-                                            ),
-                                        )
-                                    }
-                                }
-                                if (showScannedText) {
-                                    SelectionContainer {
-                                        Text(
-                                            text = receipt.rawOcrText,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag(SnapSpendTestTags.RECEIPT_RAW_TEXT),
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -701,6 +369,344 @@ fun ExpenseDetailsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReceiptDetailsSections(
+    receipt: ReceiptDetails,
+    showScannedText: Boolean,
+    onToggleScannedText: () -> Unit,
+) {
+    if (receipt.merchantAddress != null ||
+        receipt.merchantPhone != null ||
+        receipt.merchantTaxId != null
+    ) {
+        DetailSectionCard(title = stringResource(R.string.merchant_label)) {
+            receipt.merchantAddress?.let { address ->
+                LabelValueRow(
+                    label = stringResource(R.string.merchant_address_label),
+                    value = address,
+                )
+            }
+            receipt.merchantPhone?.let { phone ->
+                LabelValueRow(
+                    label = stringResource(R.string.merchant_phone_label),
+                    value = phone,
+                )
+            }
+            receipt.merchantTaxId?.let { taxId ->
+                LabelValueRow(
+                    label = stringResource(R.string.merchant_tax_id_label),
+                    value = taxId,
+                )
+            }
+        }
+    }
+
+    if (receipt.items.isNotEmpty()) {
+        DetailSectionCard(title = stringResource(R.string.items_title)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(SnapSpendTestTags.RECEIPT_ITEMS_LIST),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                receipt.items.forEachIndexed { index, item ->
+                    ReceiptItemDetailRow(item = item, currencyCode = receipt.currencyCode)
+                    if (index < receipt.items.lastIndex) {
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (receipt.subtotalAmountMinor != null ||
+        receipt.discountAmountMinor != null ||
+        receipt.serviceChargeAmountMinor != null ||
+        receipt.taxAmountMinor != null ||
+        receipt.tipAmountMinor != null ||
+        receipt.roundOffMinor != null ||
+        receipt.totalAmountMinor != null
+    ) {
+        DetailSectionCard(title = stringResource(R.string.summary_title)) {
+            receipt.subtotalAmountMinor?.let { subtotal ->
+                AmountDetailRow(
+                    label = stringResource(R.string.subtotal_label),
+                    amountMinor = subtotal,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.discountAmountMinor?.let { discount ->
+                AmountDetailRow(
+                    label = stringResource(R.string.discount_label),
+                    amountMinor = discount,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.serviceChargeAmountMinor?.let { serviceCharge ->
+                AmountDetailRow(
+                    label = stringResource(R.string.service_charge_label),
+                    amountMinor = serviceCharge,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.taxAmountMinor?.let { tax ->
+                AmountDetailRow(
+                    label = stringResource(R.string.tax_label),
+                    amountMinor = tax,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.tipAmountMinor?.let { tip ->
+                AmountDetailRow(
+                    label = stringResource(R.string.tip_label),
+                    amountMinor = tip,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.roundOffMinor?.let { roundOff ->
+                AmountDetailRow(
+                    label = stringResource(R.string.round_off_label),
+                    amountMinor = roundOff,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.totalAmountMinor?.let { total ->
+                AmountDetailRow(
+                    label = stringResource(R.string.total_label),
+                    amountMinor = total,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+        }
+    }
+
+    if (receipt.taxLines.isNotEmpty()) {
+        DetailSectionCard(title = stringResource(R.string.tax_breakdown_title)) {
+            receipt.taxLines.forEach { taxLine ->
+                val rateText = taxLine.rateBasisPoints?.let { rate ->
+                    stringResource(
+                        R.string.tax_rate_format,
+                        formatRateBasisPoints(rate),
+                    )
+                }
+                val label = if (rateText != null) {
+                    "${taxLine.name} ($rateText)"
+                } else {
+                    taxLine.name
+                }
+                AmountDetailRow(
+                    label = label,
+                    amountMinor = taxLine.amountMinor,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+        }
+    }
+
+    if (receipt.transactionId != null ||
+        receipt.orderNumber != null ||
+        receipt.receiptNumber != null ||
+        receipt.tableNumber != null ||
+        receipt.cashier != null ||
+        receipt.occurredAt != null
+    ) {
+        DetailSectionCard(title = stringResource(R.string.details_title)) {
+            receipt.transactionId?.let { txnId ->
+                LabelValueRow(
+                    label = stringResource(R.string.transaction_id_label),
+                    value = txnId,
+                )
+            }
+            receipt.orderNumber?.let { orderNo ->
+                LabelValueRow(
+                    label = stringResource(R.string.order_number_label),
+                    value = orderNo,
+                )
+            }
+            receipt.receiptNumber?.let { receiptNo ->
+                LabelValueRow(
+                    label = stringResource(R.string.receipt_number_label),
+                    value = receiptNo,
+                )
+            }
+            receipt.tableNumber?.let { table ->
+                LabelValueRow(
+                    label = stringResource(R.string.table_number_label),
+                    value = table,
+                )
+            }
+            receipt.cashier?.let { cashier ->
+                LabelValueRow(
+                    label = stringResource(R.string.cashier_label),
+                    value = cashier,
+                )
+            }
+            receipt.occurredAt?.let { receiptDate ->
+                LabelValueRow(
+                    label = stringResource(R.string.date_label),
+                    value = rememberFormattedDateTime(receiptDate),
+                )
+            }
+        }
+    }
+
+    if (receipt.paymentMethod != null ||
+        receipt.cardLast4 != null ||
+        receipt.amountTenderedMinor != null ||
+        receipt.changeGivenMinor != null
+    ) {
+        DetailSectionCard(title = stringResource(R.string.payment_title)) {
+            receipt.paymentMethod?.let { payment ->
+                LabelValueRow(
+                    label = stringResource(R.string.payment_method_label),
+                    value = payment,
+                )
+            }
+            receipt.cardLast4?.let { cardLast4 ->
+                LabelValueRow(
+                    label = stringResource(R.string.card_last4_label),
+                    value = cardLast4,
+                )
+            }
+            receipt.amountTenderedMinor?.let { tendered ->
+                AmountDetailRow(
+                    label = stringResource(R.string.amount_tendered_label),
+                    amountMinor = tendered,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+            receipt.changeGivenMinor?.let { change ->
+                AmountDetailRow(
+                    label = stringResource(R.string.change_given_label),
+                    amountMinor = change,
+                    currencyCode = receipt.currencyCode,
+                )
+            }
+        }
+    }
+
+    Text(
+        text = stringResource(R.string.currency_format, receipt.currencyCode),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    if (receipt.rawOcrText.isNotBlank()) {
+        DetailSectionCard(title = stringResource(R.string.raw_text_title)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = onToggleScannedText) {
+                    Text(
+                        text = stringResource(
+                            if (showScannedText) {
+                                R.string.hide_text_button
+                            } else {
+                                R.string.show_text_button
+                            },
+                        ),
+                    )
+                }
+            }
+            if (showScannedText) {
+                SelectionContainer {
+                    Text(
+                        text = receipt.rawOcrText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(SnapSpendTestTags.RECEIPT_RAW_TEXT),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptItemDetailRow(
+    item: ReceiptLineItem,
+    currencyCode: String,
+) {
+    val formattedItemAmount = remember(item.lineTotalMinor, currencyCode) {
+        MoneyFormatter.formatAmount(
+            minorUnits = item.lineTotalMinor,
+            currencyCode = currencyCode,
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val qtyText = item.quantityMilli
+            ?.takeIf { it != 1000L }
+            ?.let {
+                stringResource(
+                    R.string.quantity_format,
+                    formatQuantityMilli(it),
+                )
+            }
+        Text(
+            text = if (qtyText != null) {
+                "${item.description} $qtyText"
+            } else {
+                item.description
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                R.string.expense_amount_format,
+                currencyCode,
+                formattedItemAmount,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    item.unitPriceMinor?.let { unitPrice ->
+        val formattedUnitPrice = remember(unitPrice, currencyCode) {
+            MoneyFormatter.formatAmount(
+                minorUnits = unitPrice,
+                currencyCode = currencyCode,
+            )
+        }
+        Text(
+            text = stringResource(
+                R.string.item_unit_price_format,
+                stringResource(
+                    R.string.expense_amount_format,
+                    currencyCode,
+                    formattedUnitPrice,
+                ),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    item.discountMinor?.let { itemDiscount ->
+        val formattedItemDiscount = remember(itemDiscount, currencyCode) {
+            MoneyFormatter.formatAmount(
+                minorUnits = itemDiscount,
+                currencyCode = currencyCode,
+            )
+        }
+        Text(
+            text = stringResource(
+                R.string.item_discount_format,
+                stringResource(
+                    R.string.expense_amount_format,
+                    currencyCode,
+                    formattedItemDiscount,
+                ),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.domain.receipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
+import kotlin.math.abs
 
 enum class ReceiptValidationCode {
     ITEMS_SUM_MISMATCH,
@@ -22,7 +23,7 @@ object ReceiptValidator {
 
         val itemsSum = details.items.sumOf { it.lineTotalMinor }
         val subtotal = details.subtotalAmountMinor
-        if (details.items.isNotEmpty() && subtotal != null && kotlin.math.abs(itemsSum - subtotal) > 2L) {
+        if (details.items.isNotEmpty() && subtotal != null && abs(itemsSum - subtotal) > 2L) {
             issues.add(
                 ReceiptValidationIssue(
                     code = ReceiptValidationCode.ITEMS_SUM_MISMATCH,
@@ -38,7 +39,7 @@ object ReceiptValidator {
             if (quantityMilli != null && unitPriceMinor != null) {
                 val expectedGross = (unitPriceMinor * quantityMilli + 500L) / 1000L
                 val actualGross = item.lineTotalMinor + (item.discountMinor ?: 0L)
-                if (kotlin.math.abs(expectedGross - actualGross) > 1L) {
+                if (abs(expectedGross - actualGross) > 1L) {
                     issues.add(
                         ReceiptValidationIssue(
                             code = ReceiptValidationCode.ITEM_LINE_MISMATCH,
@@ -67,7 +68,7 @@ object ReceiptValidator {
                 (details.discountAmountMinor ?: 0L) +
                 (details.tipAmountMinor ?: 0L) +
                 (details.roundOffMinor ?: 0L)
-            if (kotlin.math.abs(expectedTotal - total) > 2L) {
+            if (abs(expectedTotal - total) > 2L) {
                 issues.add(
                     ReceiptValidationIssue(
                         code = ReceiptValidationCode.TOTAL_MISMATCH,
