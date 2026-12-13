@@ -252,6 +252,32 @@ class ExpenseDaoTest {
             assertEquals(0L, queryRowCount("receipt_items"))
         }
 
+    @Test
+    fun roomRepository_roundTripsAndUpdatesCategoryColumn() = runTest {
+        val repository = RoomExpenseRepository(dao)
+        val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+
+        val expenseId = repository.addExpense(
+            NewExpense(
+                amountMinor = 32000L,
+                currencyCode = "INR",
+                merchant = "Fresh Mart",
+                note = "Weekly staples",
+                occurredAt = occurredAt,
+                category = "Groceries",
+            ),
+        )
+
+        val loaded = repository.observeExpense(expenseId).first()!!
+        assertEquals("Groceries", loaded.category)
+
+        repository.updateExpense(loaded.copy(category = "Food & Dining"))
+        assertEquals("Food & Dining", repository.observeExpense(expenseId).first()?.category)
+
+        repository.updateExpense(loaded.copy(category = null))
+        assertNull(repository.observeExpense(expenseId).first()?.category)
+    }
+
     private fun queryRowCount(tableName: String): Long {
         database.openHelper.writableDatabase.query("SELECT COUNT(*) FROM $tableName").use { cursor ->
             assertTrue(cursor.moveToFirst())

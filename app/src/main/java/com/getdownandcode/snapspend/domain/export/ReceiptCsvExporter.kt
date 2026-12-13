@@ -17,6 +17,7 @@ object ReceiptCsvExporter {
     private val SINGLE_RECEIPT_HEADERS = listOf(
         "date",
         "merchant",
+        "category",
         "merchant_address",
         "merchant_phone",
         "merchant_tax_id",
@@ -50,6 +51,7 @@ object ReceiptCsvExporter {
     private val BULK_HEADERS = listOf(
         "date",
         "merchant",
+        "category",
         "amount",
         "currency",
         "subtotal",
@@ -84,6 +86,7 @@ object ReceiptCsvExporter {
         val base = listOf(
             expense.occurredAt.toString(),
             expense.merchant,
+            expense.category.orEmpty(),
             receipt?.merchantAddress.orEmpty(),
             receipt?.merchantPhone.orEmpty(),
             receipt?.merchantTaxId.orEmpty(),
@@ -144,6 +147,7 @@ object ReceiptCsvExporter {
                     listOf(
                         expense.occurredAt.toString(),
                         expense.merchant,
+                        expense.category.orEmpty(),
                         formatMoney(expense.amountMinor, currencyCode),
                         receipt?.currencyCode ?: currencyCode,
                         formatMoney(receipt?.subtotalAmountMinor, currencyCode),

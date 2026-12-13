@@ -503,6 +503,54 @@ class AddExpenseViewModelTest {
             assertEquals(pending, fakeHolder.current)
         }
 
+    @Test
+    fun `save persists selected category on NewExpense`() = runTest(testDispatcher) {
+        viewModel.onAmountChange("350")
+        viewModel.onMerchantChange("Donebiryani Mane")
+        viewModel.onCategoryChange("Food & Dining")
+
+        viewModel.onSaveClick()
+        advanceUntilIdle()
+
+        val saved = fakeRepository.savedExpenses.single()
+        assertEquals("Food & Dining", saved.category)
+        assertTrue(viewModel.uiState.value.navigateBack)
+    }
+
+    @Test
+    fun `edit mode prefills category and updates edited category`() = runTest(testDispatcher) {
+        val occurredAt = Instant.parse("2026-12-10T06:52:00Z")
+        fakeRepository.observedExpenses[19L] = MutableStateFlow(
+            Expense(
+                id = 19L,
+                amountMinor = 45000L,
+                currencyCode = "INR",
+                merchant = "Metro Station",
+                note = null,
+                occurredAt = occurredAt,
+                category = "Transport",
+            ),
+        )
+
+        viewModel.onEditExpenseStarted(19L)
+        advanceUntilIdle()
+
+        assertEquals("Transport", viewModel.uiState.value.selectedCategory)
+
+        viewModel.onCategoryChange("Travel")
+        viewModel.onSaveClick()
+        advanceUntilIdle()
+
+        val updated = fakeRepository.updatedExpenses.single()
+        assertEquals("Travel", updated.category)
+
+        viewModel.onCategoryChange(null)
+        viewModel.onSaveClick()
+        advanceUntilIdle()
+
+        assertNull(fakeRepository.updatedExpenses.last().category)
+    }
+
     private fun sampleReceipt(
         totalAmountMinor: Long? = 125050L,
         currencyCode: String = " usd ",

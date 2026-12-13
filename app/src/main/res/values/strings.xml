@@ -100,4 +100,16 @@
     <string name="item_unit_price_format">@ %1$s</string>
     <string name="item_discount_format">Discount -%1$s</string>
     <string name="tax_rate_format">%1$s%%</string>
+    <string name="category_label">Category</string>
+    <string name="category_filter_all">All</string>
+    <string name="empty_filtered_expenses">No expenses in this category</string>
+    <string name="category_food_and_dining">Food &amp; Dining</string>
+    <string name="category_groceries">Groceries</string>
+    <string name="category_transport">Transport</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_bills_and_utilities">Bills &amp; Utilities</string>
+    <string name="category_health">Health</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_other">Other</string>
 </resources>

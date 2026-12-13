@@ -55,6 +55,7 @@ import com.getdownandcode.snapspend.domain.model.formatQuantityMilli
 import com.getdownandcode.snapspend.domain.model.formatRateBasisPoints
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.categoryDisplayLabel
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDateTime
 import com.getdownandcode.snapspend.ui.components.shareCsvExport
@@ -217,6 +218,13 @@ fun ExpenseDetailsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            expense.category?.let { category ->
+                                LabelValueRow(
+                                    label = stringResource(R.string.category_label),
+                                    value = categoryDisplayLabel(category),
+                                    modifier = Modifier.testTag(SnapSpendTestTags.EXPENSE_DETAILS_CATEGORY),
+                                )
+                            }
                         }
                     }
 
@@ -719,9 +727,10 @@ private fun AmountDetailRow(
 private fun LabelValueRow(
     label: String,
     value: String,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {

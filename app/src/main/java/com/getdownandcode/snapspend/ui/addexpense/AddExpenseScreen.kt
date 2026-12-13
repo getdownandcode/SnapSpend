@@ -1,5 +1,6 @@
 package com.getdownandcode.snapspend.ui.addexpense
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,8 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.domain.model.ExpenseCategories
 import com.getdownandcode.snapspend.domain.money.SupportedCurrencies
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.categoryDisplayLabel
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 
@@ -83,6 +87,7 @@ fun AddExpenseRoute(
         onNoteChange = viewModel::onNoteChange,
         onCurrencyChange = viewModel::onCurrencyChange,
         onSaveClick = viewModel::onSaveClick,
+        onCategoryChange = viewModel::onCategoryChange,
     )
 }
 
@@ -97,6 +102,7 @@ fun AddExpenseScreen(
     onCurrencyChange: (String) -> Unit,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onCategoryChange: (String?) -> Unit = {},
 ) {
     var currencyMenuExpanded by remember { mutableStateOf(false) }
 
@@ -223,6 +229,32 @@ fun AddExpenseScreen(
                     .fillMaxWidth()
                     .testTag(SnapSpendTestTags.NOTE_FIELD),
             )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.category_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag(SnapSpendTestTags.ADD_EXPENSE_CATEGORY_ROW),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExpenseCategories.all.forEach { category ->
+                        val selected = uiState.selectedCategory == category
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onCategoryChange(if (selected) null else category) },
+                            label = { Text(text = categoryDisplayLabel(category)) },
+                            enabled = !uiState.isSaving,
+                            modifier = Modifier.testTag(SnapSpendTestTags.categoryChip(category)),
+                        )
+                    }
+                }
+            }
 
             uiState.expenseDate?.let { expenseDate ->
                 val formattedDate = rememberFormattedDate(expenseDate)

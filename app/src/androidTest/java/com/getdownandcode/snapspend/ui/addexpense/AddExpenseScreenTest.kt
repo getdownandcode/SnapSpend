@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -259,5 +261,45 @@ class AddExpenseScreenTest {
             .assertIsDisplayed()
         composeTestRule.onNodeWithText(activity.getString(R.string.add_expense_title))
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingCategoryChip_firesCallback_andSelectedChipIsHighlightedAndToggleable() {
+        val selectedValues = mutableListOf<String?>()
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                var state by remember { mutableStateOf(AddExpenseUiState()) }
+                AddExpenseScreen(
+                    uiState = state,
+                    onBackClick = {},
+                    onAmountChange = {},
+                    onMerchantChange = {},
+                    onNoteChange = {},
+                    onCurrencyChange = {},
+                    onSaveClick = {},
+                    onCategoryChange = { category ->
+                        selectedValues.add(category)
+                        state = state.copy(selectedCategory = category)
+                    },
+                )
+            }
+        }
+
+        val groceriesChip = SnapSpendTestTags.categoryChip("Groceries")
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.ADD_EXPENSE_CATEGORY_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(groceriesChip)
+            .performScrollTo()
+            .assertIsNotSelected()
+            .performClick()
+        composeTestRule.onNodeWithTag(groceriesChip)
+            .assertIsSelected()
+            .performClick()
+        composeTestRule.onNodeWithTag(groceriesChip)
+            .assertIsNotSelected()
+
+        assertEquals(listOf<String?>("Groceries", null), selectedValues)
     }
 }

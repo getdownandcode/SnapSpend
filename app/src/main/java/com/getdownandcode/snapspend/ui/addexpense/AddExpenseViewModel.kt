@@ -3,6 +3,7 @@ package com.getdownandcode.snapspend.ui.addexpense
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.getdownandcode.snapspend.domain.model.Expense
+import com.getdownandcode.snapspend.domain.model.ExpenseCategories
 import com.getdownandcode.snapspend.domain.model.NewExpense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
@@ -67,6 +68,16 @@ class AddExpenseViewModel @Inject constructor(
         }
     }
 
+    fun onCategoryChange(category: String?) {
+        if (_uiState.value.isSaving) return
+        _uiState.update {
+            it.copy(
+                selectedCategory = ExpenseCategories.normalizeOrNull(category),
+                saveFailed = false,
+            )
+        }
+    }
+
     fun onCurrencyChange(code: String) {
         if (_uiState.value.isSaving) return
         val normalized = SupportedCurrencies.normalizeCodeOrNull(code) ?: return
@@ -97,6 +108,7 @@ class AddExpenseViewModel @Inject constructor(
                 currencyCode = expense.currencyCode,
                 merchant = expense.merchant,
                 note = expense.note,
+                category = expense.category,
                 occurredAt = expense.occurredAt,
                 isEditMode = true,
             )
@@ -114,6 +126,7 @@ class AddExpenseViewModel @Inject constructor(
             currencyCode = receipt.currencyCode,
             merchant = receipt.merchant,
             note = null,
+            category = null,
             occurredAt = receipt.occurredAt,
             isEditMode = false,
         )
@@ -124,6 +137,7 @@ class AddExpenseViewModel @Inject constructor(
         currencyCode: String,
         merchant: String?,
         note: String?,
+        category: String?,
         occurredAt: Instant?,
         isEditMode: Boolean,
     ) {
@@ -158,6 +172,7 @@ class AddExpenseViewModel @Inject constructor(
             } else {
                 state.noteInput
             }
+            val nextCategory = state.selectedCategory ?: ExpenseCategories.normalizeOrNull(category)
             val nextDate = state.expenseDate ?: occurredAt
 
             state.copy(
@@ -165,6 +180,7 @@ class AddExpenseViewModel @Inject constructor(
                 amountInput = nextAmount,
                 merchantInput = nextMerchant,
                 noteInput = nextNote,
+                selectedCategory = nextCategory,
                 currencyCode = nextCurrency,
                 expenseDate = nextDate,
             )
@@ -229,6 +245,7 @@ class AddExpenseViewModel @Inject constructor(
                             ?: currentEditing.receipt?.occurredAt
                             ?: Instant.now(),
                         receipt = currentEditing.receipt,
+                        category = currentState.selectedCategory,
                     )
                     updateExpenseUseCase(updatedExpense)
                 } else {
@@ -241,6 +258,7 @@ class AddExpenseViewModel @Inject constructor(
                             ?: currentState.expenseDate
                             ?: Instant.now(),
                         receipt = pendingReceipt,
+                        category = currentState.selectedCategory,
                     )
                     addExpenseUseCase(newExpense)
                     pendingReceipt = null

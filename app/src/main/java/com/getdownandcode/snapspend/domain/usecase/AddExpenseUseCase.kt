@@ -13,6 +13,7 @@ class AddExpenseUseCase @Inject constructor(
             merchant = expense.merchant,
             currencyCode = expense.currencyCode,
             note = expense.note,
+            category = expense.category,
         )
 
         return expenseRepository.addExpense(
@@ -20,6 +21,7 @@ class AddExpenseUseCase @Inject constructor(
                 currencyCode = validated.currencyCode,
                 merchant = validated.merchant,
                 note = validated.note,
+                category = validated.category,
             ),
         )
     }

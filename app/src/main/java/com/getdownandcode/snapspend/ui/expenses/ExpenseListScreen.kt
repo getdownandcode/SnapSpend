@@ -1,6 +1,7 @@
 package com.getdownandcode.snapspend.ui.expenses
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,8 +46,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.export.ReceiptCsvExporter
 import com.getdownandcode.snapspend.domain.model.Expense
+import com.getdownandcode.snapspend.domain.model.ExpenseCategories
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.categoryDisplayLabel
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.components.shareCsvExport
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
@@ -78,6 +83,7 @@ fun ExpenseListRoute(
                 )
             }
         },
+        onCategorySelected = viewModel::onCategoryFilterChange,
     )
 }
 
@@ -90,6 +96,7 @@ fun ExpenseListScreen(
     onExpenseClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onExportAllClick: () -> Unit = {},
+    onCategorySelected: (String?) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -173,27 +180,73 @@ fun ExpenseListScreen(
             }
 
             is ExpenseListUiState.Content -> {
-                LazyColumn(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
-                        .testTag(SnapSpendTestTags.EXPENSE_LIST),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 16.dp,
-                        end = 16.dp,
-                        bottom = 88.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(innerPadding),
                 ) {
-                    items(
-                        items = uiState.expenses,
-                        key = { it.id },
-                    ) { expense ->
-                        ExpenseRow(
-                            expense = expense,
-                            onClick = { onExpenseClick(expense.id) },
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag(SnapSpendTestTags.CATEGORY_FILTER_ROW),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = uiState.selectedCategory == null,
+                            onClick = { onCategorySelected(null) },
+                            label = { Text(text = stringResource(R.string.category_filter_all)) },
+                            modifier = Modifier.testTag(SnapSpendTestTags.CATEGORY_FILTER_ALL_CHIP),
                         )
+                        ExpenseCategories.all.forEach { category ->
+                            FilterChip(
+                                selected = uiState.selectedCategory == category,
+                                onClick = { onCategorySelected(category) },
+                                label = { Text(text = categoryDisplayLabel(category)) },
+                                modifier = Modifier.testTag(SnapSpendTestTags.categoryFilterChip(category)),
+                            )
+                        }
+                    }
+
+                    if (uiState.expenses.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 24.dp)
+                                .testTag(SnapSpendTestTags.EMPTY_FILTERED_EXPENSES),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.empty_filtered_expenses),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag(SnapSpendTestTags.EXPENSE_LIST),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                top = 8.dp,
+                                end = 16.dp,
+                                bottom = 88.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(
+                                items = uiState.expenses,
+                                key = { it.id },
+                            ) { expense ->
+                                ExpenseRow(
+                                    expense = expense,
+                                    onClick = { onExpenseClick(expense.id) },
+                                )
+                            }
+                        }
                     }
                 }
             }
