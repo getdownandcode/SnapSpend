@@ -174,4 +174,37 @@ class ExpenseListScreenTest {
         composeTestRule.onNodeWithTag(SnapSpendTestTags.expenseItem(42L)).performClick()
         assertEquals(42L, clickedExpenseId)
     }
+
+    @Test
+    fun tappingExportAllButton_inContentState_invokesExportAllCallback() {
+        var exportAllClickCount = 0
+        val expenses = listOf(
+            Expense(
+                id = 1L,
+                amountMinor = 25000L,
+                currencyCode = "INR",
+                merchant = "Blue Tokai",
+                note = null,
+                occurredAt = Instant.parse("2026-12-08T07:00:00Z"),
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(expenses),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onExpenseClick = {},
+                    onExportAllClick = { exportAllClickCount++ },
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_ALL_EXPENSES_BUTTON).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.export_all_button)).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_ALL_EXPENSES_BUTTON).performClick()
+        assertEquals(1, exportAllClickCount)
+    }
 }

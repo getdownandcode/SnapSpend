@@ -28,8 +28,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -39,12 +41,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
+import com.getdownandcode.snapspend.domain.export.ReceiptCsvExporter
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
+import com.getdownandcode.snapspend.ui.components.shareCsvExport
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.time.Instant
+import kotlinx.coroutines.launch
 
 @Composable
 fun ExpenseListRoute(
@@ -54,11 +59,25 @@ fun ExpenseListRoute(
     viewModel: ExpenseListViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val exportChooserTitle = stringResource(R.string.export_all_button)
     ExpenseListScreen(
         uiState = uiState,
         onAddExpenseClick = onAddExpenseClick,
         onScanReceiptClick = onScanReceiptClick,
         onExpenseClick = onExpenseClick,
+        onExportAllClick = {
+            val expenses = (uiState as? ExpenseListUiState.Content)?.expenses.orEmpty()
+            coroutineScope.launch {
+                shareCsvExport(
+                    context = context,
+                    fileName = "expenses.csv",
+                    chooserTitle = exportChooserTitle,
+                    buildCsv = { ReceiptCsvExporter.toCsv(expenses) },
+                )
+            }
+        },
     )
 }
 
@@ -70,6 +89,7 @@ fun ExpenseListScreen(
     onScanReceiptClick: () -> Unit,
     onExpenseClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onExportAllClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -77,6 +97,12 @@ fun ExpenseListScreen(
             TopAppBar(
                 title = { Text(text = stringResource(R.string.app_name)) },
                 actions = {
+                    TextButton(
+                        onClick = onExportAllClick,
+                        modifier = Modifier.testTag(SnapSpendTestTags.EXPORT_ALL_EXPENSES_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.export_all_button))
+                    }
                     TextButton(
                         onClick = onScanReceiptClick,
                         modifier = Modifier.testTag(SnapSpendTestTags.SCAN_RECEIPT_BUTTON),

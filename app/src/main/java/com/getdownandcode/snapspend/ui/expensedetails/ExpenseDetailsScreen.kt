@@ -1,7 +1,5 @@
 package com.getdownandcode.snapspend.ui.expensedetails
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +43,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
@@ -60,13 +57,11 @@ import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.components.rememberFormattedDateTime
+import com.getdownandcode.snapspend.ui.components.shareCsvExport
+import com.getdownandcode.snapspend.ui.components.shareProducedExportFile
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
-import java.io.File
 import java.time.Instant
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun ExpenseDetailsRoute(
@@ -79,6 +74,7 @@ fun ExpenseDetailsRoute(
     val deleted = (uiState as? ExpenseDetailsUiState.Content)?.deleted == true
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val exportChooserTitle = stringResource(R.string.export_receipt_button)
 
     LaunchedEffect(deleted) {
         if (deleted) {
@@ -96,56 +92,26 @@ fun ExpenseDetailsRoute(
         onExportCsvClick = {
             val expense = currentExpense() ?: return@ExpenseDetailsScreen
             coroutineScope.launch {
-                try {
-                    val file = withContext(Dispatchers.IO) { writeCsvExportFile(context, expense) }
-                    // Wildcard type so document-capable targets such as WhatsApp appear
-                    // in the system share sheet for files, not just mail/drive apps.
-                    shareExportFile(context, file, "*/*")
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort share launch; avoid crashing if no target handles the intent.
-                }
+                shareCsvExport(
+                    context = context,
+                    fileName = "receipt-${expense.id}.csv",
+                    chooserTitle = exportChooserTitle,
+                    buildCsv = { ReceiptCsvExporter.toCsv(expense) },
+                )
             }
         },
         onExportPdfClick = {
             val expense = currentExpense() ?: return@ExpenseDetailsScreen
             coroutineScope.launch {
-                try {
-                    val file = withContext(Dispatchers.IO) {
-                        ReceiptPdfExporter.writeToCache(context, expense)
-                    }
-                    shareExportFile(context, file, "*/*")
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort share launch; avoid crashing if export or chooser fails.
+                shareProducedExportFile(
+                    context = context,
+                    chooserTitle = exportChooserTitle,
+                ) {
+                    ReceiptPdfExporter.writeToCache(context, expense)
                 }
             }
         },
     )
-}
-
-private fun shareExportFile(context: Context, file: File, mimeType: String) {
-    val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        file,
-    )
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = mimeType
-        putExtra(Intent.EXTRA_STREAM, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    val chooser = Intent.createChooser(sendIntent, context.getString(R.string.export_receipt_button))
-    context.startActivity(chooser)
-}
-
-private fun writeCsvExportFile(context: Context, expense: Expense): File {
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    return File(dir, "receipt-${expense.id}.csv").apply {
-        writeText(ReceiptCsvExporter.toCsv(expense))
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

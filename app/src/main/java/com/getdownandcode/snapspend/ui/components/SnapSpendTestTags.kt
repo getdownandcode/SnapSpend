@@ -6,6 +6,7 @@ object SnapSpendTestTags {
     const val ADD_EXPENSE_FAB = "add_expense_fab"
     const val SCAN_RECEIPT_BUTTON = "scan_receipt_button"
     const val EMPTY_SCAN_RECEIPT_BUTTON = "empty_scan_receipt_button"
+    const val EXPORT_ALL_EXPENSES_BUTTON = "export_all_expenses_button"
 
     fun expenseItem(id: Long): String = "expense_item_$id"
 
