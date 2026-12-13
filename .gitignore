@@ -12,6 +12,9 @@ captures/
 
 # Local machine configuration
 local.properties
+keystore.properties
+*.jks
+*.keystore
 *.hprof
 
 # Local development notes (not published)
