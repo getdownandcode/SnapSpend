@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -169,7 +171,7 @@ internal fun ReceiptReviewContent(
                     DraftLocalTextField(
                         label = stringResource(R.string.date_label),
                         initialValue = dateText,
-                        valueKey = parsed.occurredAt,
+                        valueKey = dateText,
                         onValueChange = draftCallbacks.onDateChange,
                         modifier = Modifier.weight(1f),
                         isError = dateLowConf,
@@ -182,7 +184,7 @@ internal fun ReceiptReviewContent(
                     DraftLocalTextField(
                         label = stringResource(R.string.time_label),
                         initialValue = timeText,
-                        valueKey = parsed.occurredAt,
+                        valueKey = timeText,
                         onValueChange = draftCallbacks.onTimeChange,
                         modifier = Modifier.weight(1f),
                     )
@@ -585,21 +587,17 @@ private fun DraftMoneyField(
     isError: Boolean = false,
     supportingText: String? = null,
 ) {
-    var text by remember(minor, currencyCode) {
-        mutableStateOf(minor?.let { MoneyFormatter.formatAmount(it, currencyCode) } ?: "")
+    val formatted = remember(minor, currencyCode) {
+        minor?.let { MoneyFormatter.formatAmount(it, currencyCode) }.orEmpty()
     }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { incoming ->
-            text = incoming
-            onTextChange(incoming)
-        },
-        label = { Text(text = label) },
-        singleLine = true,
-        modifier = if (testTag != null) modifier.testTag(testTag) else modifier,
+    DraftFormattedField(
+        label = label,
+        formattedValue = formatted,
+        onTextChange = onTextChange,
+        modifier = modifier,
+        testTag = testTag,
         isError = isError,
-        supportingText = supportingText?.let { supporting -> { Text(text = supporting) } },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        supportingText = supportingText,
     )
 }
 
@@ -610,19 +608,14 @@ private fun DraftQuantityField(
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(quantityMilli) {
-        mutableStateOf(quantityMilli?.let { formatQuantityMilli(it) } ?: "")
+    val formatted = remember(quantityMilli) {
+        quantityMilli?.let(::formatQuantityMilli).orEmpty()
     }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { incoming ->
-            text = incoming
-            onTextChange(incoming)
-        },
-        label = { Text(text = label) },
-        singleLine = true,
+    DraftFormattedField(
+        label = label,
+        formattedValue = formatted,
+        onTextChange = onTextChange,
         modifier = modifier,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }
 
@@ -632,18 +625,47 @@ private fun DraftRateField(
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(rateBasisPoints) {
-        mutableStateOf(rateBasisPoints?.let { formatRateBasisPoints(it) } ?: "")
+    val formatted = remember(rateBasisPoints) {
+        rateBasisPoints?.let(::formatRateBasisPoints).orEmpty()
     }
+    DraftFormattedField(
+        label = stringResource(R.string.tax_rate_label),
+        formattedValue = formatted,
+        onTextChange = onTextChange,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun DraftFormattedField(
+    label: String,
+    formattedValue: String,
+    onTextChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+) {
+    var text by remember { mutableStateOf(formattedValue) }
+    var isFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(formattedValue, isFocused) {
+        if (!isFocused && text != formattedValue) {
+            text = formattedValue
+        }
+    }
+    val fieldModifier = (if (testTag != null) modifier.testTag(testTag) else modifier)
+        .onFocusChanged { isFocused = it.isFocused }
     OutlinedTextField(
         value = text,
         onValueChange = { incoming ->
             text = incoming
             onTextChange(incoming)
         },
-        label = { Text(text = stringResource(R.string.tax_rate_label)) },
+        label = { Text(text = label) },
         singleLine = true,
-        modifier = modifier,
+        modifier = fieldModifier,
+        isError = isError,
+        supportingText = supportingText?.let { supporting -> { Text(text = supporting) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }

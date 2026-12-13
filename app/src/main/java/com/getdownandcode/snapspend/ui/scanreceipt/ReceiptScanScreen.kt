@@ -166,22 +166,19 @@ fun ReceiptScanRoute(
         }
     }
 
-    DisposableEffect(
-        lifecycleOwner,
-        uiState.hasCameraPermission,
-        uiState.error == null,
-        uiState.capturedImagePath == null,
-    ) {
-        if (!uiState.hasCameraPermission ||
-            uiState.error != null ||
-            uiState.capturedImagePath != null
-        ) {
+    val shouldBindCamera = uiState.hasCameraPermission &&
+        uiState.error == null &&
+        (uiState.capturedImagePath == null || uiState.isCapturing || uiState.isRecognizing)
+
+    DisposableEffect(lifecycleOwner, shouldBindCamera) {
+        if (!shouldBindCamera) {
             return@DisposableEffect onDispose {
                 currentCamera = null
             }
         }
 
         var disposed = false
+        var boundProvider: ProcessCameraProvider? = null
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         cameraProviderFuture.addListener(
             {
@@ -200,7 +197,10 @@ fun ReceiptScanRoute(
                         imageCapture,
                     )
                     if (!disposed) {
+                        boundProvider = provider
                         currentCamera = camera
+                    } else {
+                        provider.unbindAll()
                     }
                 } catch (_: Exception) {
                     if (!disposed) {
@@ -213,13 +213,13 @@ fun ReceiptScanRoute(
         )
 
         onDispose {
-            // CameraX unbinds automatically when the back-stack lifecycle is destroyed.
             disposed = true
             try {
                 currentCamera?.cameraControl?.enableTorch(false)
             } catch (_: Exception) {
                 // Devices/emulators without a flash unit: torch is best-effort.
             }
+            boundProvider?.unbindAll()
             currentCamera = null
         }
     }

@@ -172,8 +172,9 @@ tax/totals, identifiers, dates, geometry row reconstruction, total reconciliatio
 totals by currency, currency selection, and add/edit/delete/scan/details validation. Compose UI
 tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
 lists, form input, validation, scan/upload permission/capture/review states, and the expense details
-screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to
-v4 preserves existing expenses, transforms stored line items, and round-trips tax lines.
+screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to v4 preserves
+existing expenses and receipts and transforms stored line items, while DAO tests verify receipt and
+tax-line persistence and cascade deletes.
 
 ## Project layout
 

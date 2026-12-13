@@ -41,6 +41,7 @@ class ReceiptScanViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ReceiptScanUiState())
     val uiState: StateFlow<ReceiptScanUiState> = _uiState.asStateFlow()
 
+    private var subtotalOverridden: Boolean = false
     private var totalOverridden: Boolean = false
     private var recognitionJob: Job? = null
 
@@ -150,6 +151,7 @@ class ReceiptScanViewModel @Inject constructor(
         val lines = recognizeReceiptUseCase(imagePath)
         val parsed = parseReceiptTextUseCase(lines)
         if (parsed.rawOcrText.isBlank()) {
+            subtotalOverridden = false
             totalOverridden = false
             _uiState.update {
                 it.copy(
@@ -160,6 +162,7 @@ class ReceiptScanViewModel @Inject constructor(
                 )
             }
         } else {
+            subtotalOverridden = false
             totalOverridden = false
             _uiState.update {
                 it.copy(
@@ -262,8 +265,16 @@ class ReceiptScanViewModel @Inject constructor(
         )
     }
 
-    fun onSubtotalChange(text: String) =
-        updateMoneyField("subtotal", text) { draft, minor -> draft.copy(subtotalAmountMinor = minor) }
+    fun onSubtotalChange(text: String) {
+        val current = _uiState.value.parsedReceipt ?: return
+        val parsed = parseMoneyOrNull(text, current.currencyCode)
+        if (text.isNotBlank() && parsed == null) return
+        subtotalOverridden = true
+        applyDraftEdit(
+            draft = current.copy(subtotalAmountMinor = parsed),
+            editedKeys = listOf("subtotal"),
+        )
+    }
 
     fun onDiscountChange(text: String) {
         val current = _uiState.value.parsedReceipt ?: return
@@ -469,14 +480,16 @@ class ReceiptScanViewModel @Inject constructor(
     }
 
     private fun recalculateTotals(draft: ReceiptDetails): ReceiptDetails {
-        val withSubtotal = if (draft.items.isNotEmpty()) {
+        val withSubtotal = if (!subtotalOverridden && draft.items.isNotEmpty()) {
             draft.copy(subtotalAmountMinor = draft.items.sumOf { it.lineTotalMinor })
         } else {
             draft
         }
         if (totalOverridden) return withSubtotal
 
-        val effectiveBase = withSubtotal.subtotalAmountMinor ?: return withSubtotal
+        val effectiveBase = withSubtotal.subtotalAmountMinor
+            ?: withSubtotal.items.sumOf { it.lineTotalMinor }.takeIf { withSubtotal.items.isNotEmpty() }
+            ?: return withSubtotal
         val computed = effectiveBase +
             (withSubtotal.serviceChargeAmountMinor ?: 0L) +
             (withSubtotal.taxAmountMinor ?: 0L) +
@@ -517,6 +530,7 @@ class ReceiptScanViewModel @Inject constructor(
         recognitionJob = null
         val pathToDiscard = _uiState.value.capturedImagePath
         pendingReceiptHolder.clear()
+        subtotalOverridden = false
         totalOverridden = false
         _uiState.update {
             it.copy(
