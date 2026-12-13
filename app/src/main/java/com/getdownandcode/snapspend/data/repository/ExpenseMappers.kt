@@ -6,6 +6,7 @@ import com.getdownandcode.snapspend.data.local.ReceiptEntity
 import com.getdownandcode.snapspend.data.local.ReceiptItemEntity
 import com.getdownandcode.snapspend.data.local.TaxLineEntity
 import com.getdownandcode.snapspend.domain.model.Expense
+import com.getdownandcode.snapspend.domain.model.ExpenseCategories
 import com.getdownandcode.snapspend.domain.model.NewExpense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
@@ -20,6 +21,7 @@ fun ExpenseEntity.toDomain(): Expense = Expense(
     merchant = merchant,
     note = note,
     occurredAt = Instant.ofEpochMilli(occurredAtEpochMillis),
+    category = category,
 )
 
 fun ExpenseWithReceipt.toDomain(): Expense {
@@ -80,6 +82,7 @@ private fun buildExpenseEntity(
     currencyCode: String,
     merchant: String,
     note: String?,
+    category: String?,
     occurredAt: Instant,
     createdAtEpochMillis: Long,
 ): ExpenseEntity = ExpenseEntity(
@@ -90,6 +93,7 @@ private fun buildExpenseEntity(
     note = note?.trim()?.takeIf { it.isNotEmpty() },
     occurredAtEpochMillis = occurredAt.toEpochMilli(),
     createdAtEpochMillis = createdAtEpochMillis,
+    category = ExpenseCategories.normalizeOrNull(category),
 )
 
 fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = buildExpenseEntity(
@@ -98,6 +102,7 @@ fun NewExpense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = buildExpens
     currencyCode = currencyCode,
     merchant = merchant,
     note = note,
+    category = category,
     occurredAt = occurredAt,
     createdAtEpochMillis = createdAtEpochMillis,
 )
@@ -108,6 +113,7 @@ fun Expense.toEntity(createdAtEpochMillis: Long): ExpenseEntity = buildExpenseEn
     currencyCode = currencyCode,
     merchant = merchant,
     note = note,
+    category = category,
     occurredAt = occurredAt,
     createdAtEpochMillis = createdAtEpochMillis,
 )

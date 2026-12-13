@@ -2,10 +2,13 @@ package com.getdownandcode.snapspend.ui.expenses
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.Expense
@@ -206,5 +209,74 @@ class ExpenseListScreenTest {
         composeTestRule.onNodeWithText(activity.getString(R.string.export_all_button)).assertIsDisplayed()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_ALL_EXPENSES_BUTTON).performClick()
         assertEquals(1, exportAllClickCount)
+    }
+
+    @Test
+    fun categoryFilterChips_displayAndInvokeCallbackOnSelection() {
+        val selectedCategories = mutableListOf<String?>()
+        val expenses = listOf(
+            Expense(
+                id = 1L,
+                amountMinor = 25000L,
+                currencyCode = "INR",
+                merchant = "Blue Tokai",
+                note = null,
+                occurredAt = Instant.parse("2026-12-08T07:00:00Z"),
+                category = "Food & Dining",
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(
+                        expenses = expenses,
+                        selectedCategory = "Food & Dining",
+                    ),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onExpenseClick = {},
+                    onCategorySelected = { selectedCategories.add(it) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CATEGORY_FILTER_ROW).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CATEGORY_FILTER_ALL_CHIP)
+            .assertIsNotSelected()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.categoryFilterChip("Food & Dining"))
+            .assertIsSelected()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.categoryFilterChip("Transport"))
+            .performScrollTo()
+            .assertIsNotSelected()
+            .performClick()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CATEGORY_FILTER_ALL_CHIP)
+            .performScrollTo()
+            .performClick()
+
+        assertEquals(listOf<String?>("Transport", null), selectedCategories)
+    }
+
+    @Test
+    fun emptyFilteredContent_showsEmptyFilterMessageWithFilterRowStillVisible() {
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(
+                        expenses = emptyList(),
+                        selectedCategory = "Health",
+                    ),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onExpenseClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.CATEGORY_FILTER_ROW).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EMPTY_FILTERED_EXPENSES).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.empty_filtered_expenses))
+            .assertIsDisplayed()
     }
 }

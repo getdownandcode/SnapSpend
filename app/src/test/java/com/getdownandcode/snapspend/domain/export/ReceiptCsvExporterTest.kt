@@ -20,6 +20,7 @@ class ReceiptCsvExporterTest {
             merchant = "Donebiryani Mane",
             note = "Lunch",
             occurredAt = Instant.parse("2026-12-10T06:52:00Z"),
+            category = "Food & Dining",
             receipt = ReceiptDetails(
                 merchant = "Donebiryani Mane",
                 merchantAddress = "12 MG Road",
@@ -63,35 +64,37 @@ class ReceiptCsvExporterTest {
         val header = lines[0].split(",")
         assertEquals("date", header.first())
         assertEquals("merchant", header[1])
-        assertEquals("grand_total", header[13])
-        assertEquals("item_description", header[23])
+        assertEquals("category", header[2])
+        assertEquals("grand_total", header[14])
+        assertEquals("item_description", header[24])
         assertEquals("note", header.last())
 
         val row = parseCsvLine(lines[1])
-        assertEquals(30, row.size)
+        assertEquals(31, row.size)
         assertEquals("2026-12-10T06:52:00Z", row[0])
         assertEquals("Donebiryani Mane", row[1])
-        assertEquals("12 MG Road", row[2])
-        assertEquals("29AABCB1234E1Z2", row[4])
-        assertEquals("215.00", row[5])
-        assertEquals("INR", row[6])
-        assertEquals("300.00", row[7])
-        assertEquals("-95.00", row[8])
-        assertEquals("5.00", row[9])
-        assertEquals("10.26", row[10])
-        assertEquals("-0.26", row[12])
-        assertEquals("215.00", row[13])
-        assertEquals("Online", row[14])
-        assertEquals("1234", row[15])
-        assertEquals("220.00", row[16])
-        assertEquals("23412", row[19])
-        assertEquals("Butter Chicken, Large", row[23])
-        assertEquals("1.5", row[24])
-        assertEquals("200.00", row[25])
-        assertEquals("300.00", row[26])
-        assertEquals("10.00", row[27])
-        assertEquals("CGST 2.5% = 5.13; SGST 2.5% = 5.13", row[28])
-        assertEquals("Lunch", row[29])
+        assertEquals("Food & Dining", row[2])
+        assertEquals("12 MG Road", row[3])
+        assertEquals("29AABCB1234E1Z2", row[5])
+        assertEquals("215.00", row[6])
+        assertEquals("INR", row[7])
+        assertEquals("300.00", row[8])
+        assertEquals("-95.00", row[9])
+        assertEquals("5.00", row[10])
+        assertEquals("10.26", row[11])
+        assertEquals("-0.26", row[13])
+        assertEquals("215.00", row[14])
+        assertEquals("Online", row[15])
+        assertEquals("1234", row[16])
+        assertEquals("220.00", row[17])
+        assertEquals("23412", row[20])
+        assertEquals("Butter Chicken, Large", row[24])
+        assertEquals("1.5", row[25])
+        assertEquals("200.00", row[26])
+        assertEquals("300.00", row[27])
+        assertEquals("10.00", row[28])
+        assertEquals("CGST 2.5% = 5.13; SGST 2.5% = 5.13", row[29])
+        assertEquals("Lunch", row[30])
         // Raw OCR text is kept out of the tidy CSV.
         assertTrue(!csv.contains("Grand Total 215.00\n"))
     }
@@ -112,9 +115,10 @@ class ReceiptCsvExporterTest {
         assertEquals(2, lines.size)
         val row = parseCsvLine(lines[1])
         assertEquals("Metro Station", row[1])
-        assertEquals("1234.50", row[5])
-        assertEquals("", row[23])
-        assertEquals("", row[29])
+        assertEquals("", row[2])
+        assertEquals("1234.50", row[6])
+        assertEquals("", row[24])
+        assertEquals("", row[30])
     }
 
     @Test
@@ -124,7 +128,7 @@ class ReceiptCsvExporterTest {
 
         assertEquals(1, lines.size)
         assertEquals(
-            "date,merchant,amount,currency,subtotal,discount,service_charge,tax,tip,round_off," +
+            "date,merchant,category,amount,currency,subtotal,discount,service_charge,tax,tip,round_off," +
                 "grand_total,payment_method,card_last4,amount_tendered,change_given," +
                 "transaction_id,order_number,receipt_number,table_number,cashier," +
                 "items_count,items_summary,tax_breakdown,note",
@@ -141,6 +145,7 @@ class ReceiptCsvExporterTest {
             merchant = "Donebiryani Mane",
             note = "Team lunch, Friday",
             occurredAt = Instant.parse("2026-12-10T12:30:00Z"),
+            category = "Food & Dining",
             receipt = ReceiptDetails(
                 merchant = "Donebiryani Mane",
                 totalAmountMinor = 65500L,
@@ -217,6 +222,7 @@ class ReceiptCsvExporterTest {
             merchant = "Metro Station",
             note = "Monthly pass",
             occurredAt = Instant.parse("2026-12-08T08:00:00Z"),
+            category = "Transport",
         )
 
         val csv = ReceiptCsvExporter.toCsv(listOf(receiptExpense, receiptWithoutItems, manualExpense))
@@ -225,55 +231,58 @@ class ReceiptCsvExporterTest {
         assertEquals(4, lines.size)
 
         val row1 = parseCsvLine(lines[1])
-        assertEquals(24, row1.size)
+        assertEquals(25, row1.size)
         assertEquals("2026-12-10T12:30:00Z", row1[0])
         assertEquals("Donebiryani Mane", row1[1])
-        assertEquals("655.00", row1[2])
-        assertEquals("INR", row1[3])
-        assertEquals("600.00", row1[4])
-        assertEquals("-20.00", row1[5])
-        assertEquals("15.00", row1[6])
-        assertEquals("30.00", row1[7])
-        assertEquals("31.00", row1[8])
-        assertEquals("-1.00", row1[9])
-        assertEquals("655.00", row1[10])
-        assertEquals("Card", row1[11])
-        assertEquals("4242", row1[12])
-        assertEquals("660.00", row1[13])
-        assertEquals("5.00", row1[14])
-        assertEquals("TXN-10", row1[15])
-        assertEquals("ORD-9", row1[16])
-        assertEquals("RCP-42", row1[17])
-        assertEquals("T-5", row1[18])
-        assertEquals("Asha", row1[19])
-        assertEquals("4", row1[20])
+        assertEquals("Food & Dining", row1[2])
+        assertEquals("655.00", row1[3])
+        assertEquals("INR", row1[4])
+        assertEquals("600.00", row1[5])
+        assertEquals("-20.00", row1[6])
+        assertEquals("15.00", row1[7])
+        assertEquals("30.00", row1[8])
+        assertEquals("31.00", row1[9])
+        assertEquals("-1.00", row1[10])
+        assertEquals("655.00", row1[11])
+        assertEquals("Card", row1[12])
+        assertEquals("4242", row1[13])
+        assertEquals("660.00", row1[14])
+        assertEquals("5.00", row1[15])
+        assertEquals("TXN-10", row1[16])
+        assertEquals("ORD-9", row1[17])
+        assertEquals("RCP-42", row1[18])
+        assertEquals("T-5", row1[19])
+        assertEquals("Asha", row1[20])
+        assertEquals("4", row1[21])
         assertEquals(
             "Butter Chicken, Large (2 x 150.00 = 300.00); " +
                 "Garlic Naan (3 = 120.00); " +
                 "Lassi (40.00 = 40.00); " +
                 "Croissant (140.00)",
-            row1[21],
+            row1[22],
         )
-        assertEquals("CGST 2.5% = 15.00; SGST 2.5% = 15.00", row1[22])
-        assertEquals("Team lunch, Friday", row1[23])
+        assertEquals("CGST 2.5% = 15.00; SGST 2.5% = 15.00", row1[23])
+        assertEquals("Team lunch, Friday", row1[24])
         assertTrue(!csv.contains("RAW OCR SECRET"))
 
         val row2 = parseCsvLine(lines[2])
-        assertEquals(24, row2.size)
+        assertEquals(25, row2.size)
         assertEquals("Cafe", row2[1])
-        assertEquals("0", row2[20])
-        assertEquals("", row2[21])
+        assertEquals("", row2[2])
+        assertEquals("0", row2[21])
+        assertEquals("", row2[22])
 
         val row3 = parseCsvLine(lines[3])
-        assertEquals(24, row3.size)
+        assertEquals(25, row3.size)
         assertEquals("2026-12-08T08:00:00Z", row3[0])
         assertEquals("Metro Station", row3[1])
-        assertEquals("1234.50", row3[2])
-        assertEquals("INR", row3[3])
-        for (receiptColumnIndex in 4..22) {
+        assertEquals("Transport", row3[2])
+        assertEquals("1234.50", row3[3])
+        assertEquals("INR", row3[4])
+        for (receiptColumnIndex in 5..23) {
             assertEquals("Expected blank receipt col $receiptColumnIndex", "", row3[receiptColumnIndex])
         }
-        assertEquals("Monthly pass", row3[23])
+        assertEquals("Monthly pass", row3[24])
     }
 
     private fun parseCsvLine(line: String): List<String> {

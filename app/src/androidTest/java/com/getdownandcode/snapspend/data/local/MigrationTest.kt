@@ -171,6 +171,99 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate1To5_preservesLegacyExpensesWithNullCategoryAndAcceptsCategorizedRows() {
+        val dbName = "$TEST_DB-1-to-5"
+        helper.createDatabase(dbName, 1).apply {
+            execSQL(
+                """
+                INSERT INTO expenses (
+                    id, amountMinor, currencyCode, merchant, note,
+                    occurredAtEpochMillis, createdAtEpochMillis
+                ) VALUES (
+                    1, 25000, 'INR', 'Blue Tokai', 'Legacy coffee',
+                    1733641200000, 1733641200000
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migratedDb = helper.runMigrationsAndValidate(
+            dbName,
+            5,
+            true,
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+        )
+
+        migratedDb.query(
+            "SELECT id, amountMinor, currencyCode, merchant, note, category FROM expenses WHERE id = 1",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1L, cursor.getLong(0))
+            assertEquals(25000L, cursor.getLong(1))
+            assertEquals("INR", cursor.getString(2))
+            assertEquals("Blue Tokai", cursor.getString(3))
+            assertEquals("Legacy coffee", cursor.getString(4))
+            assertTrue(cursor.isNull(5))
+        }
+
+        migratedDb.execSQL(
+            """
+            INSERT INTO expenses (
+                id, amountMinor, currencyCode, merchant, note,
+                occurredAtEpochMillis, createdAtEpochMillis, category
+            ) VALUES (
+                2, 42000, 'INR', 'Fresh Mart', NULL,
+                1733644800000, 1733644800000, 'Groceries'
+            )
+            """.trimIndent(),
+        )
+
+        migratedDb.query("SELECT merchant, category FROM expenses WHERE id = 2").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Fresh Mart", cursor.getString(0))
+            assertEquals("Groceries", cursor.getString(1))
+        }
+    }
+
+    @Test
+    fun migrate4To5_preservesExistingExpensesAndSetsCategoryNull() {
+        val dbName = "$TEST_DB-4-to-5"
+        helper.createDatabase(dbName, 4).apply {
+            execSQL(
+                """
+                INSERT INTO expenses (
+                    id, amountMinor, currencyCode, merchant, note,
+                    occurredAtEpochMillis, createdAtEpochMillis
+                ) VALUES (
+                    1, 18000, 'USD', 'Metro Station', 'Commute',
+                    1733641200000, 1733641200000
+                )
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        val migratedDb = helper.runMigrationsAndValidate(
+            dbName,
+            5,
+            true,
+            MIGRATION_4_5,
+        )
+
+        migratedDb.query(
+            "SELECT merchant, category FROM expenses WHERE id = 1",
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Metro Station", cursor.getString(0))
+            assertTrue(cursor.isNull(1))
+        }
+    }
+
     private companion object {
         const val TEST_DB = "snapspend-migration-test"
     }

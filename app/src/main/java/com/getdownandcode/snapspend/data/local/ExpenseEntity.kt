@@ -17,4 +17,5 @@ data class ExpenseEntity(
     val note: String?,
     val occurredAtEpochMillis: Long,
     val createdAtEpochMillis: Long,
+    val category: String? = null,
 )

@@ -26,6 +26,9 @@ Room storage.
 - [x] Choose the expense currency when adding an expense (default INR)
 - [x] Existing expenses preserved across database upgrades
 - [x] Newest-first expense list with localized dates and formatted amounts
+- [x] Optional single-select category on expenses (`Food & Dining`, `Groceries`, `Transport`,
+      `Shopping`, `Bills & Utilities`, `Health`, `Entertainment`, `Travel`, `Other`) with category
+      filter chips on the expense list and CSV export
 - [x] Export all expenses to one tidy CSV (one row per expense) via the system share sheet for AI or spreadsheet analysis
 - [x] Offline persistence with Room
 - [x] Light and dark Material 3 themes with edge-to-edge layout
@@ -134,13 +137,13 @@ formatting is used.
 
 ### Persistence
 
-The `expenses` table stores `amountMinor`, `currencyCode`, `merchant`, `note`,
+The `expenses` table stores `amountMinor`, `currencyCode`, `merchant`, `note`, `category` (nullable),
 `occurredAtEpochMillis`, and `createdAtEpochMillis`. `occurredAtEpochMillis` is indexed, and
 queries return newest first. Room schemas are exported to `app/schemas/` and committed.
 Destructive migrations are disabled. Structured receipt fields live in separate `receipts`,
 `receipt_items`, and `tax_lines` tables linked to each expense (money as `Long` minor units,
 quantities as exact milli-units, tax rates as basis points); explicit migrations (currently
-schema v4) add tables/columns and rebuild `receipt_items` without touching existing expense
+schema v5) add tables/columns and rebuild `receipt_items` without touching existing expense
 rows.
 
 ## Build and run
@@ -173,9 +176,9 @@ tax/totals, identifiers, dates, geometry row reconstruction, total reconciliatio
 totals by currency, currency selection, and add/edit/delete/scan/details validation. Compose UI
 tests cover the dashboard (empty, single- and multi-currency states), the empty and populated
 lists, form input, validation, scan/upload permission/capture/review states, and the expense details
-screen. Instrumented migration tests verify that upgrading the database from schema v1/v2 to v4 preserves
-existing expenses and receipts and transforms stored line items, while DAO tests verify receipt and
-tax-line persistence and cascade deletes.
+screen. Instrumented migration tests verify that upgrading the database from schema v1/v2/v4 to v5 preserves
+existing expenses and receipts and transforms stored line items, while DAO tests verify receipt,
+category, and tax-line persistence and cascade deletes.
 
 ## Project layout
 

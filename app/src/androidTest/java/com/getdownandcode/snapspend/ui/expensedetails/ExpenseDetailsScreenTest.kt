@@ -125,6 +125,7 @@ class ExpenseDetailsScreenTest {
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_ITEMS_LIST).assertDoesNotExist()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.RECEIPT_RAW_TEXT).assertDoesNotExist()
         composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPORT_RECEIPT_BUTTON).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_DETAILS_CATEGORY).assertDoesNotExist()
         composeTestRule.onNodeWithText(activity.getString(R.string.items_title)).assertDoesNotExist()
     }
 
@@ -458,5 +459,32 @@ class ExpenseDetailsScreenTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, pdfClicks)
+    }
+
+    @Test
+    fun categorizedExpense_showsCategoryRow() {
+        val expense = Expense(
+            id = 7L,
+            amountMinor = 45000L,
+            currencyCode = "INR",
+            merchant = "Metro Station",
+            note = null,
+            occurredAt = Instant.parse("2026-12-08T09:00:00Z"),
+            category = "Transport",
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseDetailsScreen(
+                    uiState = ExpenseDetailsUiState.Content(expense),
+                    onBackClick = {},
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_DETAILS_CATEGORY).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.category_label)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.category_transport)).assertIsDisplayed()
     }
 }

@@ -1,11 +1,13 @@
 package com.getdownandcode.snapspend.domain.usecase
 
+import com.getdownandcode.snapspend.domain.model.ExpenseCategories
 import java.util.Locale
 
 internal data class ValidatedExpenseFields(
     val currencyCode: String,
     val merchant: String,
     val note: String?,
+    val category: String?,
 )
 
 internal fun validateAndNormalizeExpenseFields(
@@ -13,6 +15,7 @@ internal fun validateAndNormalizeExpenseFields(
     merchant: String,
     currencyCode: String,
     note: String?,
+    category: String?,
 ): ValidatedExpenseFields {
     require(amountMinor > 0L) { "Expense amount must be positive" }
     val normalizedMerchant = merchant.trim()
@@ -22,9 +25,11 @@ internal fun validateAndNormalizeExpenseFields(
         "Invalid currency code"
     }
     val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+    val normalizedCategory = ExpenseCategories.normalizeOrNull(category)
     return ValidatedExpenseFields(
         currencyCode = normalizedCurrency,
         merchant = normalizedMerchant,
         note = normalizedNote,
+        category = normalizedCategory,
     )
 }
