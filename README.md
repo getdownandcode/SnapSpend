@@ -26,6 +26,7 @@ Room storage.
 - [x] Choose the expense currency when adding an expense (default INR)
 - [x] Existing expenses preserved across database upgrades
 - [x] Newest-first expense list with localized dates and formatted amounts
+- [x] Export all expenses to one tidy CSV (one row per expense) via the system share sheet for AI or spreadsheet analysis
 - [x] Offline persistence with Room
 - [x] Light and dark Material 3 themes with edge-to-edge layout
 

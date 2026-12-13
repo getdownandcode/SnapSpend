@@ -117,6 +117,165 @@ class ReceiptCsvExporterTest {
         assertEquals("", row[29])
     }
 
+    @Test
+    fun `bulk csv of empty list yields header row only`() {
+        val csv = ReceiptCsvExporter.toCsv(emptyList())
+        val lines = csv.lines()
+
+        assertEquals(1, lines.size)
+        assertEquals(
+            "date,merchant,amount,currency,subtotal,discount,service_charge,tax,tip,round_off," +
+                "grand_total,payment_method,card_last4,amount_tendered,change_given," +
+                "transaction_id,order_number,receipt_number,table_number,cashier," +
+                "items_count,items_summary,tax_breakdown,note",
+            lines.single(),
+        )
+    }
+
+    @Test
+    fun `bulk csv writes one row per expense in order with items summary and blank manual receipt cols`() {
+        val receiptExpense = Expense(
+            id = 10L,
+            amountMinor = 65500L,
+            currencyCode = "INR",
+            merchant = "Donebiryani Mane",
+            note = "Team lunch, Friday",
+            occurredAt = Instant.parse("2026-12-10T12:30:00Z"),
+            receipt = ReceiptDetails(
+                merchant = "Donebiryani Mane",
+                totalAmountMinor = 65500L,
+                subtotalAmountMinor = 60000L,
+                discountAmountMinor = -2000L,
+                serviceChargeAmountMinor = 1500L,
+                taxAmountMinor = 3000L,
+                tipAmountMinor = 3100L,
+                roundOffMinor = -100L,
+                transactionId = "TXN-10",
+                orderNumber = "ORD-9",
+                receiptNumber = "RCP-42",
+                tableNumber = "T-5",
+                cashier = "Asha",
+                paymentMethod = "Card",
+                cardLast4 = "4242",
+                amountTenderedMinor = 66000L,
+                changeGivenMinor = 500L,
+                occurredAt = Instant.parse("2026-12-10T12:30:00Z"),
+                currencyCode = "INR",
+                items = listOf(
+                    ReceiptLineItem(
+                        description = "Butter Chicken, Large",
+                        quantityMilli = 2000L,
+                        unitPriceMinor = 15000L,
+                        lineTotalMinor = 30000L,
+                    ),
+                    ReceiptLineItem(
+                        description = "Garlic Naan",
+                        quantityMilli = 3000L,
+                        unitPriceMinor = null,
+                        lineTotalMinor = 12000L,
+                    ),
+                    ReceiptLineItem(
+                        description = "Lassi",
+                        quantityMilli = null,
+                        unitPriceMinor = 4000L,
+                        lineTotalMinor = 4000L,
+                    ),
+                    ReceiptLineItem(
+                        description = "Croissant",
+                        quantityMilli = null,
+                        unitPriceMinor = null,
+                        lineTotalMinor = 14000L,
+                    ),
+                ),
+                taxLines = listOf(
+                    ReceiptTaxLine(name = "CGST", rateBasisPoints = 250, amountMinor = 1500L),
+                    ReceiptTaxLine(name = "SGST", rateBasisPoints = 250, amountMinor = 1500L),
+                ),
+                rawOcrText = "RAW OCR SECRET",
+            ),
+        )
+        val receiptWithoutItems = Expense(
+            id = 9L,
+            amountMinor = 5000L,
+            currencyCode = "INR",
+            merchant = "Cafe",
+            note = null,
+            occurredAt = Instant.parse("2026-12-09T09:00:00Z"),
+            receipt = ReceiptDetails(
+                merchant = "Cafe",
+                totalAmountMinor = 5000L,
+                occurredAt = Instant.parse("2026-12-09T09:00:00Z"),
+                currencyCode = "INR",
+                items = emptyList(),
+                rawOcrText = "",
+            ),
+        )
+        val manualExpense = Expense(
+            id = 8L,
+            amountMinor = 123450L,
+            currencyCode = "INR",
+            merchant = "Metro Station",
+            note = "Monthly pass",
+            occurredAt = Instant.parse("2026-12-08T08:00:00Z"),
+        )
+
+        val csv = ReceiptCsvExporter.toCsv(listOf(receiptExpense, receiptWithoutItems, manualExpense))
+        val lines = csv.lines()
+
+        assertEquals(4, lines.size)
+
+        val row1 = parseCsvLine(lines[1])
+        assertEquals(24, row1.size)
+        assertEquals("2026-12-10T12:30:00Z", row1[0])
+        assertEquals("Donebiryani Mane", row1[1])
+        assertEquals("655.00", row1[2])
+        assertEquals("INR", row1[3])
+        assertEquals("600.00", row1[4])
+        assertEquals("-20.00", row1[5])
+        assertEquals("15.00", row1[6])
+        assertEquals("30.00", row1[7])
+        assertEquals("31.00", row1[8])
+        assertEquals("-1.00", row1[9])
+        assertEquals("655.00", row1[10])
+        assertEquals("Card", row1[11])
+        assertEquals("4242", row1[12])
+        assertEquals("660.00", row1[13])
+        assertEquals("5.00", row1[14])
+        assertEquals("TXN-10", row1[15])
+        assertEquals("ORD-9", row1[16])
+        assertEquals("RCP-42", row1[17])
+        assertEquals("T-5", row1[18])
+        assertEquals("Asha", row1[19])
+        assertEquals("4", row1[20])
+        assertEquals(
+            "Butter Chicken, Large (2 x 150.00 = 300.00); " +
+                "Garlic Naan (3 = 120.00); " +
+                "Lassi (40.00 = 40.00); " +
+                "Croissant (140.00)",
+            row1[21],
+        )
+        assertEquals("CGST 2.5% = 15.00; SGST 2.5% = 15.00", row1[22])
+        assertEquals("Team lunch, Friday", row1[23])
+        assertTrue(!csv.contains("RAW OCR SECRET"))
+
+        val row2 = parseCsvLine(lines[2])
+        assertEquals(24, row2.size)
+        assertEquals("Cafe", row2[1])
+        assertEquals("0", row2[20])
+        assertEquals("", row2[21])
+
+        val row3 = parseCsvLine(lines[3])
+        assertEquals(24, row3.size)
+        assertEquals("2026-12-08T08:00:00Z", row3[0])
+        assertEquals("Metro Station", row3[1])
+        assertEquals("1234.50", row3[2])
+        assertEquals("INR", row3[3])
+        for (receiptColumnIndex in 4..22) {
+            assertEquals("Expected blank receipt col $receiptColumnIndex", "", row3[receiptColumnIndex])
+        }
+        assertEquals("Monthly pass", row3[23])
+    }
+
     private fun parseCsvLine(line: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
