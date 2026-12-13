@@ -2,6 +2,7 @@ package com.getdownandcode.snapspend.ui.scanreceipt
 
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.receipt.OcrLine
+import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationCode
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.repository.ReceiptImageStore
 import com.getdownandcode.snapspend.domain.repository.ReceiptTextRecognizer
@@ -204,6 +205,44 @@ class ReceiptScanViewModelTest {
             viewModel.onItemLineTotalChange(0, "160.00")
             assertEquals(16000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
             assertEquals(14000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+        }
+
+    @Test
+    fun `manual subtotal sticks after item edit and resets on fresh ocr parse`() =
+        runTest(testDispatcher) {
+            fakeRecognizer.resultText = "Coffee House\nEspresso 120.00\nTOTAL 120.00"
+            viewModel.onPhotoCaptured("/tmp/receipt-subtotal-1.jpg")
+            advanceUntilIdle()
+
+            viewModel.onSubtotalChange("250.00")
+            assertEquals(25000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
+            assertEquals(25000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+            assertTrue(
+                viewModel.uiState.value.validationIssues.any {
+                    it.code == ReceiptValidationCode.ITEMS_SUM_MISMATCH &&
+                        it.expectedMinor == 25000L &&
+                        it.actualMinor == 12000L
+                },
+            )
+
+            viewModel.onItemLineTotalChange(0, "150.00")
+            assertEquals(25000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
+            assertEquals(25000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
+            assertTrue(
+                viewModel.uiState.value.validationIssues.any {
+                    it.code == ReceiptValidationCode.ITEMS_SUM_MISMATCH &&
+                        it.expectedMinor == 25000L &&
+                        it.actualMinor == 15000L
+                },
+            )
+
+            fakeRecognizer.resultText = "Tea Shop\nTea 80.00\nTOTAL 80.00"
+            viewModel.onPhotoCaptured("/tmp/receipt-subtotal-2.jpg")
+            advanceUntilIdle()
+
+            viewModel.onItemLineTotalChange(0, "90.00")
+            assertEquals(9000L, viewModel.uiState.value.parsedReceipt?.subtotalAmountMinor)
+            assertEquals(9000L, viewModel.uiState.value.parsedReceipt?.totalAmountMinor)
         }
 
     @Test

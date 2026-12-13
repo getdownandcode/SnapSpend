@@ -24,10 +24,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
+import com.getdownandcode.snapspend.domain.money.MoneyParser
 import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationCode
 import com.getdownandcode.snapspend.domain.receipt.ReceiptValidationIssue
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -771,5 +775,134 @@ class ReceiptScanScreenTest {
             .performScrollTo()
             .performClick()
         assertEquals(1, removeClicks)
+    }
+
+    @Test
+    fun reviewState_moneyFieldKeepsLocalInputWhileFocusedAndResyncsOnBlur() {
+        val raw = "Fresh Mart\nSubtotal 100.00\nTotal 120.00"
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                var parsed by remember {
+                    mutableStateOf(
+                        ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            subtotalAmountMinor = 10000L,
+                            totalAmountMinor = 12000L,
+                            occurredAt = null,
+                            currencyCode = "INR",
+                            items = emptyList(),
+                            rawOcrText = raw,
+                        ),
+                    )
+                }
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = true,
+                        capturedImagePath = "/tmp/receipt.jpg",
+                        recognizedText = raw,
+                        parsedReceipt = parsed,
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                    draftCallbacks = ReceiptDraftCallbacks.Empty.copy(
+                        onSubtotalChange = { text ->
+                            val minor = if (text.isBlank()) {
+                                null
+                            } else {
+                                MoneyParser.parseToMinorUnits(text, "INR") ?: return@copy
+                            }
+                            parsed = parsed.copy(subtotalAmountMinor = minor)
+                        },
+                    ),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("100.00")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText("100.00")
+            .performTextReplacement("12")
+        composeTestRule.onNodeWithText("12").assertIsDisplayed()
+        composeTestRule.onNodeWithText("12.00").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("Fresh Mart")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.onNodeWithText("12.00")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun reviewState_editingDatePreservesInProgressTimeText() {
+        val raw = "Fresh Mart\nTotal 120.00"
+        val zoneId = ZoneId.systemDefault()
+        val initialOccurredAt = LocalDateTime.of(2026, 12, 10, 12, 22).atZone(zoneId).toInstant()
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                var parsed by remember {
+                    mutableStateOf(
+                        ReceiptDetails(
+                            merchant = "Fresh Mart",
+                            totalAmountMinor = 12000L,
+                            occurredAt = initialOccurredAt,
+                            currencyCode = "INR",
+                            items = emptyList(),
+                            rawOcrText = raw,
+                        ),
+                    )
+                }
+                ReceiptScanScreen(
+                    uiState = ReceiptScanUiState(
+                        hasCameraPermission = true,
+                        capturedImagePath = "/tmp/receipt.jpg",
+                        recognizedText = raw,
+                        parsedReceipt = parsed,
+                    ),
+                    onBackClick = {},
+                    onRequestPermissionClick = {},
+                    onCaptureClick = {},
+                    onFlashToggle = {},
+                    onUploadClick = {},
+                    onContinueClick = {},
+                    onScanAgainClick = {},
+                    cameraPreview = {},
+                    draftCallbacks = ReceiptDraftCallbacks.Empty.copy(
+                        onDateChange = { text ->
+                            val date = try {
+                                LocalDate.parse(text.trim())
+                            } catch (_: Exception) {
+                                return@copy
+                            }
+                            val time = parsed.occurredAt!!.atZone(zoneId).toLocalTime()
+                            parsed = parsed.copy(
+                                occurredAt = LocalDateTime.of(date, time).atZone(zoneId).toInstant(),
+                            )
+                        },
+                    ),
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("12:22")
+            .performScrollTo()
+            .performTextReplacement("14:3")
+        composeTestRule.onNodeWithText("2026-12-10")
+            .performScrollTo()
+            .performTextReplacement("2026-12-11")
+
+        composeTestRule.onNodeWithText("2026-12-11")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("14:3")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }
