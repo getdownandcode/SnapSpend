@@ -25,7 +25,7 @@ Room storage.
       recent expenses; a currency selector appears only when more than one currency is in use
 - [x] Choose the expense currency when adding an expense (default INR)
 - [x] Existing expenses preserved across database upgrades
-- [x] Newest-first expense list with localized dates and formatted amounts
+- [x] Newest-first expense list with localized dates, formatted amounts, and search by merchant or note
 - [x] Optional single-select category on expenses (`Food & Dining`, `Groceries`, `Transport`,
       `Shopping`, `Bills & Utilities`, `Health`, `Entertainment`, `Travel`, `Other`) with category
       filter chips on the expense list and CSV export

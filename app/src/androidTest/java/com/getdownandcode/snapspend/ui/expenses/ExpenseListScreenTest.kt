@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.Expense
@@ -278,5 +279,41 @@ class ExpenseListScreenTest {
         composeTestRule.onNodeWithTag(SnapSpendTestTags.EMPTY_FILTERED_EXPENSES).assertIsDisplayed()
         composeTestRule.onNodeWithText(activity.getString(R.string.empty_filtered_expenses))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun searchField_displaysHintAndInvokesCallbackWhenTyping() {
+        val queries = mutableListOf<String>()
+        val expenses = listOf(
+            Expense(
+                id = 1L,
+                amountMinor = 25000L,
+                currencyCode = "INR",
+                merchant = "Blue Tokai",
+                note = null,
+                occurredAt = Instant.parse("2026-12-08T07:00:00Z"),
+            ),
+        )
+
+        composeTestRule.setContent {
+            SnapSpendTheme {
+                ExpenseListScreen(
+                    uiState = ExpenseListUiState.Content(expenses = expenses),
+                    onAddExpenseClick = {},
+                    onScanReceiptClick = {},
+                    onExpenseClick = {},
+                    onSearchQueryChange = { queries.add(it) },
+                )
+            }
+        }
+
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_SEARCH_FIELD).assertIsDisplayed()
+        composeTestRule.onNodeWithText(activity.getString(R.string.expense_search_hint))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag(SnapSpendTestTags.EXPENSE_SEARCH_FIELD)
+            .performTextInput("Tokai")
+
+        assertEquals(listOf("Tokai"), queries)
     }
 }
