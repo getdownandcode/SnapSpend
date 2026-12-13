@@ -162,6 +162,27 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Open the project in
 Android Studio and run the `app` configuration on an API 26+ device or emulator.
 
+### Release build
+
+Release builds run R8 minification and resource shrinking. To sign the release APK with your
+release key, create a gitignored `keystore.properties` file in the repository root:
+
+```properties
+storeFile=app/snapspend-release.jks
+storePassword=<your-store-password>
+keyAlias=<your-key-alias>
+keyPassword=<your-key-password>
+```
+
+If `keystore.properties` is absent, `:app:assembleRelease` falls back to the debug signing
+config. Build the release APK with:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+The release APK is written to `app/build/outputs/apk/release/app-release.apk`.
+
 ### Tests and checks
 
 ```bash
