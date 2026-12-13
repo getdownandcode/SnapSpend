@@ -24,4 +24,11 @@ class MoneyFormatterTest {
         assertEquals("1,234,567", MoneyFormatter.formatAmount(1234567L, "JPY"))
         assertEquals("0", MoneyFormatter.formatAmount(0L, "JPY"))
     }
+
+    @Test
+    fun `formats plain amount without grouping separators`() {
+        assertEquals("1234.50", MoneyFormatter.formatPlainAmount(123450L, "INR"))
+        assertEquals("-95.00", MoneyFormatter.formatPlainAmount(-9500L, "INR"))
+        assertEquals("1234567", MoneyFormatter.formatPlainAmount(1234567L, "JPY"))
+    }
 }

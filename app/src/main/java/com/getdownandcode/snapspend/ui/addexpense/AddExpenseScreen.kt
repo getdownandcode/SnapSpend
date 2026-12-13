@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -49,10 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.money.SupportedCurrencies
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun AddExpenseRoute(
@@ -228,14 +225,7 @@ fun AddExpenseScreen(
             )
 
             uiState.expenseDate?.let { expenseDate ->
-                val locale = LocalLocale.current.platformLocale
-                val zoneId = ZoneId.systemDefault()
-                val formattedDate = remember(expenseDate, locale, zoneId) {
-                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-                        .withLocale(locale)
-                        .withZone(zoneId)
-                        .format(expenseDate)
-                }
+                val formattedDate = rememberFormattedDate(expenseDate)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

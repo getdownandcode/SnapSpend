@@ -7,14 +7,13 @@ import com.getdownandcode.snapspend.domain.model.NewExpense
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.domain.money.MoneyParser
-import com.getdownandcode.snapspend.domain.money.resolveFractionDigits
+import com.getdownandcode.snapspend.domain.money.SupportedCurrencies
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.AddExpenseUseCase
 import com.getdownandcode.snapspend.domain.usecase.ObserveExpenseUseCase
 import com.getdownandcode.snapspend.domain.usecase.UpdateExpenseUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
-import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,8 +69,7 @@ class AddExpenseViewModel @Inject constructor(
 
     fun onCurrencyChange(code: String) {
         if (_uiState.value.isSaving) return
-        val normalized = code.trim().uppercase(Locale.ROOT)
-        if (resolveFractionDigits(normalized) == null) return
+        val normalized = SupportedCurrencies.normalizeCodeOrNull(code) ?: return
         _uiState.update {
             it.copy(
                 currencyCode = normalized,
@@ -131,10 +129,7 @@ class AddExpenseViewModel @Inject constructor(
     ) {
         val trimmedMerchant = merchant?.trim().orEmpty()
         val trimmedNote = note?.trim().orEmpty()
-        val normalizedCurrency = currencyCode
-            .trim()
-            .uppercase(Locale.ROOT)
-            .takeIf { resolveFractionDigits(it) != null }
+        val normalizedCurrency = SupportedCurrencies.normalizeCodeOrNull(currencyCode)
 
         _uiState.update { state ->
             if (state.isSaving || (!isEditMode && state.isEditMode)) return@update state

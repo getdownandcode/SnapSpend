@@ -3,9 +3,11 @@ package com.getdownandcode.snapspend.ui.scanreceipt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.getdownandcode.snapspend.domain.model.ReceiptDetails
-import com.getdownandcode.snapspend.domain.model.parseQuantityMilli
-import com.getdownandcode.snapspend.domain.money.MoneyParser
+import com.getdownandcode.snapspend.domain.model.ReceiptLineItem
 import com.getdownandcode.snapspend.domain.model.ReceiptTaxLine
+import com.getdownandcode.snapspend.domain.model.parseQuantityMilli
+import com.getdownandcode.snapspend.domain.model.parseRateBasisPoints
+import com.getdownandcode.snapspend.domain.money.MoneyParser
 import com.getdownandcode.snapspend.domain.receipt.ReceiptValidator
 import com.getdownandcode.snapspend.domain.repository.PendingReceiptHolder
 import com.getdownandcode.snapspend.domain.usecase.ParseReceiptTextUseCase
@@ -19,6 +21,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +42,7 @@ class ReceiptScanViewModel @Inject constructor(
     val uiState: StateFlow<ReceiptScanUiState> = _uiState.asStateFlow()
 
     private var totalOverridden: Boolean = false
+    private var recognitionJob: Job? = null
 
     fun onPermissionRequested() {
         _uiState.update { it.copy(hasRequestedCameraPermission = true) }
@@ -67,20 +71,18 @@ class ReceiptScanViewModel @Inject constructor(
         _uiState.update { it.copy(isFlashOn = !it.isFlashOn) }
     }
 
-    suspend fun newCapturePath(): String? {
-        return try {
-            recognizeReceiptUseCase.newCapturePath()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            _uiState.update {
-                it.copy(
-                    isCapturing = false,
-                    error = ReceiptScanError.CAPTURE_FAILED,
-                )
-            }
-            null
+    suspend fun newCapturePath(): String? = try {
+        recognizeReceiptUseCase.newCapturePath()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        _uiState.update {
+            it.copy(
+                isCapturing = false,
+                error = ReceiptScanError.CAPTURE_FAILED,
+            )
         }
+        null
     }
 
     fun onCaptureStarted(imagePath: String) {
@@ -96,52 +98,40 @@ class ReceiptScanViewModel @Inject constructor(
     fun onImagePicked(uriString: String) {
         if (_uiState.value.isCapturing || _uiState.value.isRecognizing) return
         val previousPath = _uiState.value.capturedImagePath
-        _uiState.update {
-            it.copy(
-                isCapturing = false,
-                isRecognizing = true,
-                capturedImagePath = null,
-                recognizedText = "",
-                parsedReceipt = null,
-                error = null,
-            )
-        }
-        viewModelScope.launch {
+        launchRecognition(initialPath = null) {
             if (previousPath != null) {
                 discardSafely(previousPath)
             }
-            try {
-                val path = recognizeReceiptUseCase.importUri(uriString)
-                _uiState.update { it.copy(capturedImagePath = path) }
-                runRecognition(path)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                _uiState.update {
-                    it.copy(error = ReceiptScanError.RECOGNITION_FAILED)
-                }
-            } finally {
-                _uiState.update {
-                    it.copy(isRecognizing = false)
-                }
-            }
+            val path = recognizeReceiptUseCase.importUri(uriString)
+            _uiState.update { it.copy(capturedImagePath = path) }
+            runRecognition(path)
         }
     }
 
     fun onPhotoCaptured(imagePath: String) {
+        launchRecognition(initialPath = imagePath) {
+            runRecognition(imagePath)
+        }
+    }
+
+    private fun launchRecognition(
+        initialPath: String?,
+        block: suspend () -> Unit,
+    ) {
+        recognitionJob?.cancel()
         _uiState.update {
             it.copy(
                 isCapturing = false,
                 isRecognizing = true,
-                capturedImagePath = imagePath,
+                capturedImagePath = initialPath,
                 recognizedText = "",
                 parsedReceipt = null,
                 error = null,
             )
         }
-        viewModelScope.launch {
+        recognitionJob = viewModelScope.launch {
             try {
-                runRecognition(imagePath)
+                block()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -360,7 +350,7 @@ class ReceiptScanViewModel @Inject constructor(
         val current = _uiState.value.parsedReceipt ?: return
         applyDraftEdit(
             draft = current.copy(
-                items = current.items + com.getdownandcode.snapspend.domain.model.ReceiptLineItem(
+                items = current.items + ReceiptLineItem(
                     description = "",
                     quantityMilli = 1000L,
                     lineTotalMinor = 0L,
@@ -379,7 +369,7 @@ class ReceiptScanViewModel @Inject constructor(
         updateTaxLine(index) { it.copy(name = value) }
 
     fun onTaxRateChange(index: Int, text: String) {
-        val parsed = if (text.isBlank()) null else parsePercentToBasisPoints(text) ?: return
+        val parsed = if (text.isBlank()) null else parseRateBasisPoints(text) ?: return
         updateTaxLine(index) { it.copy(rateBasisPoints = parsed) }
     }
 
@@ -428,7 +418,10 @@ class ReceiptScanViewModel @Inject constructor(
         applyDraftEdit(draft = transform(current, parsed), editedKeys = listOf(confidenceKey))
     }
 
-    private fun updateItem(index: Int, transform: (com.getdownandcode.snapspend.domain.model.ReceiptLineItem) -> com.getdownandcode.snapspend.domain.model.ReceiptLineItem) {
+    private fun updateItem(
+        index: Int,
+        transform: (ReceiptLineItem) -> ReceiptLineItem,
+    ) {
         val current = _uiState.value.parsedReceipt ?: return
         if (index !in current.items.indices) return
         applyDraftEdit(
@@ -476,44 +469,31 @@ class ReceiptScanViewModel @Inject constructor(
     }
 
     private fun recalculateTotals(draft: ReceiptDetails): ReceiptDetails {
-        val base = draft.subtotalAmountMinor ?: draft.items.sumOf { it.lineTotalMinor }
-            .takeIf { draft.items.isNotEmpty() }
-        var result = draft
-        if (draft.items.isNotEmpty()) {
-            result = result.copy(subtotalAmountMinor = draft.items.sumOf { it.lineTotalMinor })
+        val withSubtotal = if (draft.items.isNotEmpty()) {
+            draft.copy(subtotalAmountMinor = draft.items.sumOf { it.lineTotalMinor })
+        } else {
+            draft
         }
-        if (!totalOverridden) {
-            val effectiveBase = result.subtotalAmountMinor ?: base
-            if (effectiveBase != null) {
-                val computed = effectiveBase +
-                    (result.serviceChargeAmountMinor ?: 0L) +
-                    (result.taxAmountMinor ?: 0L) +
-                    (result.tipAmountMinor ?: 0L) +
-                    (result.discountAmountMinor ?: 0L) +
-                    (result.roundOffMinor ?: 0L)
-                if (computed > 0L) {
-                    result = result.copy(totalAmountMinor = computed)
-                }
-            }
+        if (totalOverridden) return withSubtotal
+
+        val effectiveBase = withSubtotal.subtotalAmountMinor ?: return withSubtotal
+        val computed = effectiveBase +
+            (withSubtotal.serviceChargeAmountMinor ?: 0L) +
+            (withSubtotal.taxAmountMinor ?: 0L) +
+            (withSubtotal.tipAmountMinor ?: 0L) +
+            (withSubtotal.discountAmountMinor ?: 0L) +
+            (withSubtotal.roundOffMinor ?: 0L)
+        return if (computed > 0L) {
+            withSubtotal.copy(totalAmountMinor = computed)
+        } else {
+            withSubtotal
         }
-        return result
     }
 
     private fun parseMoneyOrNull(text: String, currencyCode: String): Long? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
         return MoneyParser.parseToMinorUnits(trimmed, currencyCode)
-    }
-
-    private fun parsePercentToBasisPoints(raw: String): Int? {
-        val trimmed = raw.trim().removeSuffix("%").trim()
-        if (trimmed.isEmpty()) return null
-        val parts = trimmed.split(".")
-        if (parts.size > 2) return null
-        val whole = parts[0].toIntOrNull() ?: return null
-        val fraction = if (parts.size == 2) parts[1].padEnd(2, '0').take(2) else "00"
-        val fractionValue = fraction.toIntOrNull() ?: return null
-        return whole * 100 + fractionValue
     }
 
     fun prepareContinue(): ReceiptDetails? {
@@ -533,6 +513,8 @@ class ReceiptScanViewModel @Inject constructor(
     }
 
     private fun resetCaptureState() {
+        recognitionJob?.cancel()
+        recognitionJob = null
         val pathToDiscard = _uiState.value.capturedImagePath
         pendingReceiptHolder.clear()
         totalOverridden = false

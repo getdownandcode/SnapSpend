@@ -20,11 +20,9 @@ object SnapSpendTestTags {
     const val CAPTURE_RECEIPT_BUTTON = "capture_receipt_button"
     const val FLASH_TOGGLE_BUTTON = "flash_toggle_button"
     const val UPLOAD_IMAGE_BUTTON = "upload_image_button"
-    const val RECOGNIZED_TEXT_FIELD = "recognized_text_field"
     const val USE_RECOGNIZED_TEXT_BUTTON = "use_recognized_text_button"
     const val SCAN_AGAIN_BUTTON = "scan_again_button"
     const val RECEIPT_SCAN_ERROR = "receipt_scan_error"
-    const val RECEIPT_PARSED_PREVIEW = "receipt_parsed_preview"
 
     const val EXPENSE_DETAILS_SCREEN = "expense_details_screen"
     const val EDIT_EXPENSE_BUTTON = "edit_expense_button"

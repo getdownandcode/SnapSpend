@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -43,11 +42,9 @@ import com.getdownandcode.snapspend.R
 import com.getdownandcode.snapspend.domain.model.Expense
 import com.getdownandcode.snapspend.domain.money.MoneyFormatter
 import com.getdownandcode.snapspend.ui.components.SnapSpendTestTags
+import com.getdownandcode.snapspend.ui.components.rememberFormattedDate
 import com.getdownandcode.snapspend.ui.theme.SnapSpendTheme
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 @Composable
 fun ExpenseListRoute(
@@ -184,22 +181,13 @@ fun ExpenseRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val locale = LocalLocale.current.platformLocale
-    val zoneId = remember { ZoneId.systemDefault() }
-    val dateFormatter = remember(locale, zoneId) {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(locale)
-            .withZone(zoneId)
-    }
     val formattedAmount = remember(expense.amountMinor, expense.currencyCode) {
         MoneyFormatter.formatAmount(
             minorUnits = expense.amountMinor,
             currencyCode = expense.currencyCode,
         )
     }
-    val formattedDate = remember(expense.occurredAt, dateFormatter) {
-        dateFormatter.format(expense.occurredAt)
-    }
+    val formattedDate = rememberFormattedDate(expense.occurredAt)
 
     ElevatedCard(
         modifier = modifier

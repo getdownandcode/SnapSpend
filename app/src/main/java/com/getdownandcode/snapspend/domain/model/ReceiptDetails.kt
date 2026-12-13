@@ -79,6 +79,25 @@ fun formatQuantityMilli(milli: Long): String {
     }
 }
 
+/** Parses a percent string like `"2.5"` or `"2.5%"` into non-negative basis points (`250`). */
+fun parseRateBasisPoints(raw: String): Int? {
+    val trimmed = raw.trim().removeSuffix("%").trim()
+    if (trimmed.isEmpty()) return null
+    val parts = trimmed.split(".")
+    if (parts.size > 2) return null
+    val wholeText = parts[0]
+    if (wholeText.isEmpty() || wholeText.length > 4 || wholeText.any { !it.isDigit() }) return null
+    val whole = wholeText.toIntOrNull() ?: return null
+    val fractionValue = if (parts.size == 2) {
+        val fraction = parts[1]
+        if (fraction.isEmpty() || fraction.length > 2 || fraction.any { !it.isDigit() }) return null
+        fraction.padEnd(2, '0').toInt()
+    } else {
+        0
+    }
+    return whole * 100 + fractionValue
+}
+
 /** Formats basis points as a percent number (`250` → `"2.5"`, `1250` → `"12.5"`). */
 fun formatRateBasisPoints(basisPoints: Int): String {
     val whole = basisPoints / 100
