@@ -8,6 +8,7 @@ object SnapSpendTestTags {
     const val EMPTY_SCAN_RECEIPT_BUTTON = "empty_scan_receipt_button"
     const val EXPORT_ALL_EXPENSES_BUTTON = "export_all_expenses_button"
     const val CATEGORY_FILTER_ROW = "category_filter_row"
+    const val EXPENSE_SEARCH_FIELD = "expense_search_field"
     const val CATEGORY_FILTER_ALL_CHIP = "category_filter_all_chip"
     const val EMPTY_FILTERED_EXPENSES = "empty_filtered_expenses"
 

@@ -102,6 +102,7 @@
     <string name="tax_rate_format">%1$s%%</string>
     <string name="category_label">Category</string>
     <string name="category_filter_all">All</string>
+    <string name="expense_search_hint">Search merchant or note</string>
     <string name="empty_filtered_expenses">No expenses in this category</string>
     <string name="category_food_and_dining">Food &amp; Dining</string>
     <string name="category_groceries">Groceries</string>

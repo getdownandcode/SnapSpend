@@ -8,5 +8,7 @@ sealed interface ExpenseListUiState {
     data class Content(
         val expenses: List<Expense>,
         val selectedCategory: String? = null,
+        val searchQuery: String = "",
+        val allExpenses: List<Expense> = expenses,
     ) : ExpenseListUiState
 }

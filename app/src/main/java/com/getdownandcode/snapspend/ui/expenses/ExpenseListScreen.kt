@@ -24,6 +24,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,7 +74,7 @@ fun ExpenseListRoute(
         onScanReceiptClick = onScanReceiptClick,
         onExpenseClick = onExpenseClick,
         onExportAllClick = {
-            val expenses = (uiState as? ExpenseListUiState.Content)?.expenses.orEmpty()
+            val expenses = (uiState as? ExpenseListUiState.Content)?.allExpenses.orEmpty()
             coroutineScope.launch {
                 shareCsvExport(
                     context = context,
@@ -84,6 +85,7 @@ fun ExpenseListRoute(
             }
         },
         onCategorySelected = viewModel::onCategoryFilterChange,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
     )
 }
 
@@ -97,6 +99,7 @@ fun ExpenseListScreen(
     modifier: Modifier = Modifier,
     onExportAllClick: () -> Unit = {},
     onCategorySelected: (String?) -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -185,6 +188,16 @@ fun ExpenseListScreen(
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        label = { Text(text = stringResource(R.string.expense_search_hint)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                            .testTag(SnapSpendTestTags.EXPENSE_SEARCH_FIELD),
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
